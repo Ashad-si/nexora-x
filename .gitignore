@@ -1,0 +1,14 @@
+# Build output — never commit (target/ is already ~6 GB from the Windows cross-compile).
+target/
+src-tauri/target/
+# Tauri-generated schemas.
+src-tauri/gen/
+# Frontend build output, if a bundler is added later.
+node_modules/
+dist/
+# Tauri updater signing key — PRIVATE. Never commit.
+.tauri-signing-key
+.tauri-signing-key.pub
+*.log
+.DS_Store
+Thumbs.db
