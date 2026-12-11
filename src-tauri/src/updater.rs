@@ -29,8 +29,13 @@ const MANIFEST_ASSET: &str = "update.json";
 const UA: &str = "nexora-x-updater";
 
 /// What the frontend shows in the bottom-left update card.
+/// NOTE: no `rename_all` here — the frontend reads snake_case field names
+/// (`changed_files`, `latest_version`, ...). A camelCase rename broke the
+/// v0.2.0/v0.3.0 updater: the frontend read `r.changed_files` as undefined
+/// and threw `TypeError: Cannot read properties of undefined (reading
+/// 'length')` on every check. See the `update_check_serializes_snake_case`
+/// test — it pins the wire format.
 #[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct UpdateCheck {
     pub current_version: String,
     pub latest_version: Option<String>,
@@ -468,5 +473,42 @@ mod tests {
         assert!(s.contains("xcopy"), "copies staged files over install dir");
         assert!(s.contains("NEXORA X.exe"), "relaunches the app");
         assert!(s.contains(&std::process::id().to_string()), "waits on our PID");
+    }
+
+    #[test]
+    fn update_check_serializes_snake_case() {
+        // Regression test for the v0.2.0/v0.3.0 updater crash: UpdateCheck
+        // once carried `#[serde(rename_all = "camelCase")]`, so the app
+        // received `changedFiles` while the frontend reads `changed_files`
+        // and threw `TypeError: Cannot read properties of undefined
+        // (reading 'length')` on every check. The wire format must stay
+        // snake_case, matching the field names the frontend reads.
+        let check = UpdateCheck {
+            current_version: "0.2.0".into(),
+            latest_version: Some("0.3.1".into()),
+            available: true,
+            notes: "fix".into(),
+            changed_files: vec!["NEXORA X.exe".into()],
+            total_bytes: 123,
+            error: None,
+        };
+        let json = serde_json::to_string(&check).unwrap();
+        for key in [
+            "current_version",
+            "latest_version",
+            "changed_files",
+            "total_bytes",
+        ] {
+            assert!(
+                json.contains(&format!("\"{key}\":")),
+                "wire format must carry snake_case {key}: {json}"
+            );
+        }
+        for camel in ["currentVersion", "latestVersion", "changedFiles", "totalBytes"] {
+            assert!(
+                !json.contains(camel),
+                "wire format must not carry camelCase {camel}: {json}"
+            );
+        }
     }
 }
