@@ -23,6 +23,7 @@ mod stats;
 mod steam;
 mod torrent;
 mod tuneup;
+mod ubisoft;
 mod updater;
 mod util;
 
@@ -75,11 +76,10 @@ fn main() {
             installer::detect_gpu,
             // accounts (Steam / Epic / GOG full owned libraries)
             steam::steam_detect_id,
-            steam::steam_set_api_key,
-            steam::steam_disconnect,
             steam::steam_account_status,
             steam::steam_account_library,
             epic::epic_login_url,
+            epic::epic_login_webview,
             epic::epic_exchange_code,
             epic::epic_disconnect,
             epic::epic_account_status,
@@ -90,6 +90,7 @@ fn main() {
             gog::gog_account_status,
             gog::gog_db_library,
             gog::gog_account_library,
+            ubisoft::ubisoft_account_library,
             drivers::nvidia_models,
             drivers::nvidia_driver,
             drivers::amd_driver,

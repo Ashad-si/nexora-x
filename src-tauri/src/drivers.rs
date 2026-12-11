@@ -24,7 +24,7 @@ const NVIDIA_FIND: &str = "https://www.nvidia.com/Download/processFind.aspx";
 
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.4.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
         .build()
         .map_err(|e| e.to_string())
 }
@@ -56,9 +56,14 @@ fn tag_text(chunk: &str, tag: &str) -> Option<String> {
     Some(chunk[s..e].trim().to_string())
 }
 
-/// Parse `<LookupValue><Name>…</Name><Value>…</Value>…</LookupValue>` entries.
+/// Parse `<LookupValue …><Name>…</Name><Value>…</Value>…</LookupValue>`
+/// entries. NOTE: the live API writes the opening tag WITH an attribute,
+/// `<LookupValue ParentID="107">` — splitting on the exact string
+/// `<LookupValue>` never matches, so only the first Name/Value in the whole
+/// document was ever returned (the top model of the series). Split on
+/// `<LookupValue` instead; each chunk then holds one entry's Name/Value.
 fn parse_lookup(xml: &str) -> Vec<GpuModel> {
-    xml.split("<LookupValue>")
+    xml.split("<LookupValue")
         .filter_map(|c| {
             let name = tag_text(c, "Name")?;
             let pfid = tag_text(c, "Value")?;
@@ -418,11 +423,13 @@ mod tests {
 
     #[test]
     fn lookup_parses_models() {
-        let xml = r#"<LookupValues><LookupValue><Name>GeForce RTX 5090</Name><Value>1066</Value><ParentID>131</ParentID></LookupValue><LookupValue><Name>GeForce RTX 5080</Name><Value>1065</Value><ParentID>131</ParentID></LookupValue></LookupValues>"#;
+        // Fixture in the REAL live format: opening tag carries ParentID.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?><LookupValueSearch><LookupValues><LookupValue ParentID="107"><Name>GeForce RTX 2080 Ti</Name><Value>877</Value></LookupValue><LookupValue ParentID="107"><Name>GeForce RTX 2080 SUPER</Name><Value>904</Value></LookupValue><LookupValue ParentID="107"><Name>GeForce RTX 2080</Name><Value>879</Value></LookupValue></LookupValues></LookupValueSearch>"#;
         let m = parse_lookup(xml);
-        assert_eq!(m.len(), 2);
-        assert_eq!(m[0].name, "GeForce RTX 5090");
-        assert_eq!(m[0].pfid, "1066");
+        assert_eq!(m.len(), 3);
+        assert_eq!(m[0].name, "GeForce RTX 2080 Ti");
+        assert_eq!(m[0].pfid, "877");
+        assert_eq!(m[2].name, "GeForce RTX 2080");
     }
 
     #[test]

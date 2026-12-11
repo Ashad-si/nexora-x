@@ -232,13 +232,23 @@ async fn check_inner() -> Result<(UpdateManifest, Vec<UpdateFile>, u64), String>
                 .await
                 .map_err(|e| e.to_string())?,
             // No manifest in the release: fall back to the newest .exe asset
-            // as the new app binary (no hash to verify against).
+            // as the new app binary (no hash to verify against). Never the
+            // installer: the setup exe (Nexora-X-setup.exe) is a full
+            // installer, not the app — downloading it would replace the app
+            // exe with an installer. Prefer NEXORA-X.exe, else the first
+            // .exe whose name does not contain "setup".
             None => {
                 let exe = rel
                     .assets
                     .iter()
-                    .find(|a| a.name.to_lowercase().ends_with(".exe"))
-                    .ok_or("release has no update.json and no .exe asset")?;
+                    .find(|a| a.name.eq_ignore_ascii_case("NEXORA-X.exe"))
+                    .or_else(|| {
+                        rel.assets.iter().find(|a| {
+                            a.name.to_lowercase().ends_with(".exe")
+                                && !a.name.to_lowercase().contains("setup")
+                        })
+                    })
+                    .ok_or("release has no update.json and no app .exe asset")?;
                 UpdateManifest {
                     version: rel.tag_name.clone(),
                     notes: rel.body.clone().unwrap_or_default(),
@@ -361,8 +371,16 @@ pub async fn install_update(app: AppHandle) -> Result<String, String> {
     std::process::exit(0);
 }
 
-/// Waits for our PID to exit, copies the staged files over the install
-/// folder, deletes the installer script copy, relaunches the app, cleans up.
+/// Waits for our PID to exit (exactly that PID — PowerShell Wait-Process,
+/// never a substring match on a PID list), copies the staged files over the
+/// install folder, verifies the new exe landed, relaunches the app and
+/// cleans up. Every step is logged to %TEMP%\nexora-update.log so a failed
+/// update leaves a trace instead of silently doing nothing.
+///
+/// v0.4.0 lesson: the old script waited with
+/// `tasklist /FI "PID eq N" | findstr "N"`, which matches the PID as a
+/// substring — if another running process's PID contained the app's PID,
+/// the loop waited forever and the update never installed or relaunched.
 fn apply_script(stage: &Path, dest: &Path, exe: &str) -> String {
     let pid = std::process::id();
     format!(
@@ -372,13 +390,16 @@ fn apply_script(stage: &Path, dest: &Path, exe: &str) -> String {
          set \"STAGE={stage}\"\r\n\
          set \"DEST={dest}\"\r\n\
          set \"EXE={exe}\"\r\n\
-         :wait\r\n\
-         tasklist /FI \"PID eq %PID%\" 2>nul | findstr /I \"%PID%\" >nul\r\n\
-         if %errorlevel%==0 (timeout /t 1 /nobreak >nul & goto wait)\r\n\
-         xcopy /Y /Q \"%STAGE%\\*\" \"%DEST%\\\" >nul\r\n\
-         del \"%DEST%\\apply-update.cmd\" >nul 2>&1\r\n\
+         set \"LOG=%TEMP%\\nexora-update.log\"\r\n\
+         echo [%date% %time%] update script started, waiting for PID %PID%>>\"%LOG%\"\r\n\
+         powershell -NoProfile -Command \"Wait-Process -Id %PID% -ErrorAction SilentlyContinue\"\r\n\
+         echo [%date% %time%] app exited, copying staged files>>\"%LOG%\"\r\n\
+         xcopy /Y /Q \"%STAGE%\\*\" \"%DEST%\\\" >>\"%LOG%\" 2>&1\r\n\
+         if not exist \"%DEST%\\%EXE%\" (echo [%date% %time%] ERROR: %EXE% missing after copy, update aborted, staged files kept at %STAGE%>>\"%LOG%\" & exit /b 1)\r\n\
+         echo [%date% %time%] copy verified, relaunching %EXE%>>\"%LOG%\"\r\n\
          start \"\" \"%DEST%\\%EXE%\"\r\n\
          rmdir /S /Q \"%STAGE%\"\r\n\
+         echo [%date% %time%] update applied, app relaunched>>\"%LOG%\"\r\n\
          del \"%~f0\"\r\n",
         stage = stage.display(),
         dest = dest.display(),
@@ -469,8 +490,20 @@ mod tests {
             Path::new("C:\\Program Files\\NEXORA X"),
             "NEXORA X.exe",
         );
-        assert!(s.contains("tasklist"), "waits for the app to exit");
+        assert!(
+            s.contains("Wait-Process"),
+            "waits for exactly our PID, no substring match"
+        );
+        assert!(!s.contains("tasklist"), "no tasklist/findstr PID matching");
         assert!(s.contains("xcopy"), "copies staged files over install dir");
+        assert!(
+            s.contains("if not exist"),
+            "verifies the new exe landed before relaunching"
+        );
+        assert!(
+            s.contains("nexora-update.log"),
+            "logs each step for diagnosis"
+        );
         assert!(s.contains("NEXORA X.exe"), "relaunches the app");
         assert!(s.contains(&std::process::id().to_string()), "waits on our PID");
     }

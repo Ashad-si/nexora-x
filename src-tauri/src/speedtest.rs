@@ -48,7 +48,7 @@ fn emit(app: &AppHandle, phase: &str, value: f64, done: bool) {
 
 fn speed_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.4.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
         .build()
         .map_err(|e| e.to_string())
 }
@@ -92,7 +92,9 @@ async fn download_phase(client: &reqwest::Client, app: &AppHandle) -> Result<f64
         .get(DOWN_URL)
         .send()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| format!("download request failed: {e}"))?;
     let start = Instant::now();
     let deadline = start + Duration::from_secs(PHASE_SECS);
     let mut bytes: u64 = 0;
@@ -108,8 +110,23 @@ async fn download_phase(client: &reqwest::Client, app: &AppHandle) -> Result<f64
             }
             Ok(Ok(None)) => break,
             Ok(Err(e)) => return Err(e.to_string()),
-            Err(_) => break,
+            // A stall after data started flowing just ends the phase; a
+            // stall before a single byte arrived is a failure, not 0 Mbps.
+            Err(_) => {
+                if bytes == 0 {
+                    return Err(
+                        "download timed out before any data arrived — check your connection and try again"
+                            .into(),
+                    );
+                }
+                break;
+            }
         }
+    }
+    if bytes == 0 {
+        return Err(
+            "download returned no data — the speed-test server sent an empty response".into(),
+        );
     }
     Ok(mbps(bytes, start))
 }

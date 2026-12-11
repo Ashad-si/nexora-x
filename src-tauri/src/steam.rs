@@ -1,22 +1,22 @@
-//! Steam account library via the Steam Web API.
+//! Steam account library — no API key, Playnite-style.
 //!
-//! The user pastes a free API key (steamcommunity.com/dev/apikey) once;
-//! the SteamID is detected from loginusers.vdf. `GetOwnedGames` returns
-//! the full owned library — installed and uninstalled — with the playtime
-//! Steam itself records. Installed state comes from the local scan, so a
-//! game the user owns but hasn't installed gets an Install button
-//! (`steam://install/<appid>`) instead of Play.
+//! The SteamID is detected from loginusers.vdf and the full owned library
+//! (installed and uninstalled, with the playtime Steam records) comes from
+//! the public games feed, `steamcommunity.com/profiles/<id>/games/?tab=all&xml=1`.
+//! That feed only answers when the profile's Game details are Public.
+//! If it is not public, there is no key fallback by design (Ashad's call):
+//! the app tells the user to make the profile public instead.
+//! Installed state comes from the local scan, so a game the user owns but
+//! hasn't installed gets an Install button (`steam://install/<appid>`).
 
-use crate::accounts::{self, AccountGame};
+use crate::accounts::AccountGame;
 use crate::launchers;
 use crate::playtime::parse_vdf_text;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use tauri::AppHandle;
-
-const KEY_FILE: &str = "steam_api_key.txt";
 
 fn steam_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
@@ -74,28 +74,13 @@ pub fn steam_detect_id() -> Option<SteamAccount> {
     })
 }
 
+/// "Connected" for Steam means Steam is installed and a user has signed
+/// in — connecting the library needs no key, just a public profile.
 #[tauri::command]
-pub fn steam_set_api_key(app: AppHandle, key: String) -> Result<(), String> {
-    let k = key.trim();
-    if k.len() != 32 || !k.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("a Steam Web API key is 32 hex characters".into());
-    }
-    fs::write(accounts::app_data_file(&app, KEY_FILE), k).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub fn steam_disconnect(app: AppHandle) {
-    accounts::delete_file(&app, KEY_FILE);
-}
-
-#[tauri::command]
-pub fn steam_account_status(app: AppHandle) -> SteamAccount {
-    let has_key = fs::read_to_string(accounts::app_data_file(&app, KEY_FILE))
-        .map(|s| !s.trim().is_empty())
-        .unwrap_or(false);
+pub fn steam_account_status(_app: AppHandle) -> SteamAccount {
     match steam_detect_id() {
         Some(mut a) => {
-            a.connected = has_key;
+            a.connected = true;
             a
         }
         None => SteamAccount {
@@ -106,36 +91,60 @@ pub fn steam_account_status(app: AppHandle) -> SteamAccount {
     }
 }
 
-#[derive(Deserialize)]
-struct OwnedGamesResp {
-    response: OwnedGames,
+const NOT_PUBLIC_MSG: &str = "Steam is not showing this profile's games — in Steam go to Profile → Privacy Settings → Game details → Public, then connect again";
+
+/// Text between `<tag>` and `</tag>` in a chunk, if present.
+fn xml_tag(chunk: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let s = chunk.find(&open)? + open.len();
+    let e = chunk[s..].find(&close)? + s;
+    Some(decode_xml_entities(chunk[s..e].trim()))
 }
 
-#[derive(Deserialize)]
-struct OwnedGames {
-    #[serde(default)]
-    games: Vec<OwnedGame>,
+/// The games feed escapes names (`&amp;`, `&quot;`, …) — decode the common ones.
+fn decode_xml_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
 }
 
-#[derive(Deserialize)]
-struct OwnedGame {
+struct XmlGame {
     appid: u64,
     name: String,
-    #[serde(default)]
-    playtime_forever: u64,
+    hours: f32,
+}
+
+/// Parse the `<gamesList>` feed: one `<game>` block per owned game.
+fn parse_games_xml(xml: &str) -> Option<Vec<XmlGame>> {
+    if !xml.contains("<gamesList>") {
+        return None;
+    }
+    let mut out = Vec::new();
+    for chunk in xml.split("<game>").skip(1) {
+        let body = chunk.split("</game>").next().unwrap_or("");
+        let (Some(appid), Some(name)) = (
+            xml_tag(body, "appID").and_then(|s| s.parse().ok()),
+            xml_tag(body, "name"),
+        ) else {
+            continue;
+        };
+        let hours = xml_tag(body, "hoursOnRecord")
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(0.0);
+        out.push(XmlGame { appid, name, hours });
+    }
+    Some(out)
 }
 
 #[tauri::command]
 pub async fn steam_account_library(
-    app: AppHandle,
+    _app: AppHandle,
     steam_id: Option<String>,
 ) -> Result<Vec<AccountGame>, String> {
-    let key = fs::read_to_string(accounts::app_data_file(&app, KEY_FILE))
-        .map(|s| s.trim().to_string())
-        .map_err(|_| "no Steam API key saved — add one in the Accounts card".to_string())?;
-    if key.is_empty() {
-        return Err("no Steam API key saved — add one in the Accounts card".into());
-    }
     // A pasted 17-digit SteamID64 wins; otherwise detect from loginusers.vdf.
     let id = match steam_id.filter(|s| s.len() == 17 && s.bytes().all(|b| b.is_ascii_digit())) {
         Some(s) => s,
@@ -143,34 +152,35 @@ pub async fn steam_account_library(
             .map(|a| a.steam_id)
             .ok_or("Steam is not installed or no user has signed in")?,
     };
-    let client = accounts::http_client()?;
-    let url = format!(
-        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={id}&include_appinfo=1&include_played_free_games=1&format=json"
-    );
+    // No redirects: a private profile answers the games feed with a 302 to
+    // the Steam login page, which reqwest would otherwise follow and return
+    // as a 200 login page. A 302 here means "not public".
+    let client = reqwest::Client::builder()
+        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())?;
+    let url = format!("https://steamcommunity.com/profiles/{id}/games/?tab=all&xml=1");
     let resp = client.get(url).send().await.map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!(
-            "Steam API returned {} — check the API key",
-            resp.status()
-        ));
+    if resp.status().is_redirection() || !resp.status().is_success() {
+        return Err(NOT_PUBLIC_MSG.into());
     }
-    let body: OwnedGamesResp = resp.json().await.map_err(|e| e.to_string())?;
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    let games = parse_games_xml(&text).ok_or(NOT_PUBLIC_MSG)?;
     let installed: HashSet<String> = launchers::scan_launcher("Steam".into())
         .await
         .unwrap_or_default()
         .into_iter()
         .map(|g| g.id)
         .collect();
-    Ok(body
-        .response
-        .games
+    Ok(games
         .into_iter()
         .map(|g| {
             let id = format!("steam:{}", g.appid);
             let inst = installed.contains(&id);
             let mut ag = AccountGame::owned(id, g.name, "Steam");
             ag.installed = inst;
-            ag.hours = g.playtime_forever as f32 / 60.0;
+            ag.hours = g.hours;
             if inst {
                 ag.uri = Some(format!("steam://rungameid/{}", g.appid));
             } else {
@@ -221,5 +231,24 @@ mod tests {
         assert_eq!(id, "76561198000000002");
         assert_eq!(name, "NewOne");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn games_xml_parses_owned_games_with_hours() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><gamesList><steamID64>76561198000000001</steamID64><games><game><appID>730</appID><name>Counter-Strike 2</name><logo>https://example.com/logo.jpg</logo><hoursOnRecord>556.3</hoursOnRecord></game><game><appID>620</appID><name>Portal 2</name><hoursOnRecord>0</hoursOnRecord></game><game><appID>570</appID><name>Dota 2 &amp; Friends</name></game></games></gamesList>"#;
+        let games = parse_games_xml(xml).expect("parses");
+        assert_eq!(games.len(), 3);
+        assert_eq!(games[0].appid, 730);
+        assert_eq!(games[0].name, "Counter-Strike 2");
+        assert!((games[0].hours - 556.3).abs() < 0.01);
+        assert_eq!(games[1].hours, 0.0);
+        assert_eq!(games[2].name, "Dota 2 & Friends");
+        assert_eq!(games[2].hours, 0.0);
+    }
+
+    #[test]
+    fn games_xml_rejects_login_page() {
+        // A private profile answers with the Steam login page, not a feed.
+        assert!(parse_games_xml("<html><head><title>Sign In</title></head></html>").is_none());
     }
 }

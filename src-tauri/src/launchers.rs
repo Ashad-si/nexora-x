@@ -589,7 +589,7 @@ fn scan_ubisoft() -> Vec<LauncherGame> {
             name,
             "Ubisoft",
             exe,
-            Some(format!("uplay://launch/{id}/0")),
+            Some(format!("uplay://launch/{id}")),
         ));
     }
     out
@@ -805,8 +805,11 @@ pub fn valid_launch_uri(uri: &str) -> bool {
         }
         return query == "action=launch" || query == "action=launch&silent=true" || query == "action=install";
     }
-    // uplay://launch/<digits>/0
+    // uplay://launch/<digits> (Playnite's form) or <digits>/0 (old form)
     if let Some(rest) = uri.strip_prefix("uplay://launch/") {
+        if rest.bytes().all(|b| b.is_ascii_digit()) && !rest.is_empty() {
+            return true;
+        }
         let parts: Vec<&str> = rest.split('/').collect();
         return parts.len() == 2
             && !parts[0].is_empty()
@@ -887,6 +890,7 @@ mod tests {
         assert!(!valid_launch_uri(
             "com.epicgames.launcher://apps/xyz?action=launch"
         ));
+        assert!(valid_launch_uri("uplay://launch/1771"));
         assert!(valid_launch_uri("uplay://launch/1771/0"));
         assert!(!valid_launch_uri("uplay://launch/abc/0"));
         assert!(valid_launch_uri(

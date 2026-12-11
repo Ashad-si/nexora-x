@@ -38,7 +38,7 @@ pub fn delete_file(app: &AppHandle, name: &str) {
 
 pub fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.4.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())
