@@ -5,16 +5,22 @@
 //! Backend commands live in modules: stats, network, optimizer, tuneup,
 //! debloat, installer, launchers, deals, torrent, downloader, updater.
 
+mod accounts;
 mod covers;
+mod drivers;
 mod debloat;
 mod deals;
 mod downloader;
+mod epic;
+mod gog;
 mod installer;
 mod launchers;
 mod network;
 mod optimizer;
 mod playtime;
+mod speedtest;
 mod stats;
+mod steam;
 mod torrent;
 mod tuneup;
 mod updater;
@@ -52,17 +58,43 @@ fn main() {
             // stats / network
             stats::get_stats,
             stats::ping_ms,
+            speedtest::speed_test,
             network::set_dns,
             // optimizer / tune-up / debloat
             optimizer::run_tweak,
             tuneup::scan_junk,
             tuneup::clean_temp,
             tuneup::get_startup,
+            tuneup::set_startup_enabled,
             debloat::create_restore_point,
             debloat::remove_appx,
             // installer / drivers
             installer::winget_install,
+            installer::winget_uninstall,
+            installer::winget_installed,
             installer::detect_gpu,
+            // accounts (Steam / Epic / GOG full owned libraries)
+            steam::steam_detect_id,
+            steam::steam_set_api_key,
+            steam::steam_disconnect,
+            steam::steam_account_status,
+            steam::steam_account_library,
+            epic::epic_login_url,
+            epic::epic_exchange_code,
+            epic::epic_disconnect,
+            epic::epic_account_status,
+            epic::epic_account_library,
+            gog::gog_login_url,
+            gog::gog_exchange_code,
+            gog::gog_disconnect,
+            gog::gog_account_status,
+            gog::gog_db_library,
+            gog::gog_account_library,
+            drivers::nvidia_models,
+            drivers::nvidia_driver,
+            drivers::amd_driver,
+            drivers::download_driver,
+            drivers::install_driver,
             installer::open_url,
             // launchers / library
             launchers::detect_launchers,

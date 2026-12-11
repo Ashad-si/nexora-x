@@ -5,7 +5,8 @@
 //! - Steam: the store search endpoint with `maxprice=free`, top 50 by
 //!   reviews; titles/appids are parsed out of its `results_html`.
 //! - GOG: the embed catalogue filtered to free products.
-//! Discounts: CheapShark across stores 1 (Steam), 7 (GOG), 25 (Epic).
+//! Discounts: CheapShark across every store it reports as active
+//! (Steam, GOG, Epic, GamersGate, GreenManGaming, Fanatical and more).
 //! CheapShark rejects requests without a descriptive User-Agent, which is
 //! why the Discounts tab used to come back empty — every request here
 //! carries one.
@@ -278,27 +279,41 @@ pub async fn fetch_free_games() -> Vec<FreeGame> {
 }
 
 // ---------------------------------------------------------------------------
-// discounts (CheapShark: Steam 1, GOG 7, Epic 25)
+// discounts (CheapShark, all stores it reports as active — verified
+// 2026-12-11: 1,2,3,7,13,15,21,23,25,27,30,32,35).
+// G2G is NOT here: it has no public buyer API and its listings are
+// JS-rendered behind bot protection, so CheapShark's authorised retailers
+// are the source. The command returns Err (not an empty list) when the
+// fetch fails, so the UI can show the reason instead of "Nothing right
+// now" — a silent empty list is what hid the v0.3.x Discounts failure.
 // ---------------------------------------------------------------------------
 #[tauri::command]
-pub async fn fetch_deals() -> Vec<Deal> {
-    let Ok(j) = fetch_json(
-        "https://www.cheapshark.com/api/1.0/deals?storeID=1,7,25&upperPrice=30&pageSize=24&sortBy=Savings",
+pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
+    let j = fetch_json(
+        "https://www.cheapshark.com/api/1.0/deals?storeID=1,2,3,7,13,15,21,23,25,27,30,32,35&upperPrice=30&pageSize=24&sortBy=Savings",
     )
     .await
-    else {
-        return Vec::new();
-    };
+    .map_err(|e| format!("could not load discounts: {e}"))?;
     let Some(arr) = j.as_array() else {
-        return Vec::new();
+        return Err("discounts feed returned an unexpected response".into());
     };
     let store = |id: i64| match id {
         1 => "Steam",
+        2 => "GamersGate",
+        3 => "GreenManGaming",
         7 => "GOG",
+        13 => "Ubisoft",
+        15 => "Fanatical",
+        21 => "WinGameStore",
+        23 => "GameBillet",
         25 => "Epic",
+        27 => "Gamesplanet",
+        30 => "IndieGala",
+        32 => "AllYouPlay",
+        35 => "DreamGame",
         _ => "Store",
     };
-    arr.iter()
+    Ok(arr.iter()
         .filter_map(|d| {
             let title = d.get("title")?.as_str()?.to_string();
             let store_id = d.get("storeID")?.as_i64()?;
@@ -338,7 +353,7 @@ pub async fn fetch_deals() -> Vec<Deal> {
                 savings,
             })
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]

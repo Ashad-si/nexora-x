@@ -1,16 +1,20 @@
-//! Live CPU/RAM/GPU stats, sampled once a second on a background thread.
+//! Live CPU/RAM/GPU stats, sampled twice a second on a background thread.
 //!
 //! CPU is computed from `GetSystemTimes` deltas — the same source Task
 //! Manager uses. sysinfo's PDH-based `global_cpu_usage()` stuck at 0% on
-//! the user's machine, so it is not used for CPU here. GPU utilisation
-//! comes from the PDH `\GPU Engine(*engtype_3D*)\Utilization Percentage`
-//! counters (summed, clamped to 100) with an `nvidia-smi` fallback.
-//! Temperature is the NVIDIA GPU temperature from `nvidia-smi` when an
-//! NVIDIA GPU is present; otherwise it is absent and the UI shows "—".
-//! Everything degrades to 0 / absent instead of failing: a broken counter
-//! must never take the dashboard down.
+//! the user's machine, so it is not used for CPU here. The published CPU
+//! is the mean of the last two 500 ms readings, i.e. a 1 s rolling window
+//! like Task Manager's update interval: a single 1 s sample shown up to
+//! 3 s stale read 18% while Task Manager showed 33% (v0.3.1). GPU
+//! utilisation comes from the PDH `\GPU Engine(*engtype_3D*)\Utilization
+//! Percentage` counters (summed, clamped to 100) with an `nvidia-smi`
+//! fallback. Temperature is the NVIDIA GPU temperature from `nvidia-smi`
+//! when an NVIDIA GPU is present; otherwise it is absent and the UI shows
+//! "—". Everything degrades to 0 / absent instead of failing: a broken
+//! counter must never take the dashboard down.
 
 use serde::Serialize;
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -51,7 +55,7 @@ pub async fn ping_ms() -> Result<u32, String> {
     .await
 }
 
-/// Start the 1 Hz sampler thread. Called once from `setup`.
+/// Start the 2 Hz sampler thread. Called once from `setup`.
 pub fn spawn_sampler(shared: Arc<Mutex<Sample>>) {
     std::thread::spawn(move || {
         let mut cpu = CpuSampler::new();
@@ -65,14 +69,14 @@ pub fn spawn_sampler(shared: Arc<Mutex<Sample>>) {
             next.ram_used_gb = used;
             next.ram_total_gb = total;
             // nvidia-smi takes ~100 ms; ask it every 5 s, not every tick.
-            if ticks % 5 == 0 {
+            if ticks % 10 == 0 {
                 if let Some(t) = gpu_temp_nvidia_smi() {
                     next.temp_c = Some(t);
                 }
             }
             ticks += 1;
             *shared.lock().unwrap() = next;
-            std::thread::sleep(Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(500));
         }
     });
 }
@@ -90,9 +94,22 @@ fn ram_gb() -> (f32, f32) {
 // ---------------------------------------------------------------------------
 // CPU: GetSystemTimes deltas (Windows); sysinfo fallback elsewhere
 // ---------------------------------------------------------------------------
+/// Push a raw reading, keep the last `cap`, return their mean.
+/// Pure helper so the rolling window is unit-testable on the host.
+fn rolling_mean(history: &mut VecDeque<f32>, raw: f32, cap: usize) -> f32 {
+    history.push_back(raw);
+    while history.len() > cap {
+        history.pop_front();
+    }
+    history.iter().sum::<f32>() / history.len() as f32
+}
+
 struct CpuSampler {
     #[cfg(windows)]
     prev: Option<(u64, u64)>,
+    /// Last raw 500 ms CPU readings; the published value is their mean
+    /// (a 1 s rolling window at 2 Hz).
+    history: VecDeque<f32>,
 }
 
 impl CpuSampler {
@@ -100,6 +117,7 @@ impl CpuSampler {
         Self {
             #[cfg(windows)]
             prev: None,
+            history: VecDeque::new(),
         }
     }
 
@@ -119,7 +137,7 @@ impl CpuSampler {
                 let idle_now = ft(idle);
                 // Kernel time includes idle time on Windows.
                 let total_now = ft(kernel) + ft(user);
-                let usage = match self.prev {
+                let raw = match self.prev {
                     Some((idle_prev, total_prev)) => {
                         let idle_d = idle_now.saturating_sub(idle_prev);
                         let total_d = total_now.saturating_sub(total_prev);
@@ -129,18 +147,22 @@ impl CpuSampler {
                             (100.0 * (1.0 - idle_d as f64 / total_d as f64)) as f32
                         }
                     }
-                    // First sample: nothing to compare against yet.
-                    None => 0.0,
+                    // First sample: nothing to compare against yet; do not
+                    // feed the 0 into the rolling mean.
+                    None => {
+                        self.prev = Some((idle_now, total_now));
+                        return 0.0;
+                    }
                 };
                 self.prev = Some((idle_now, total_now));
-                usage.clamp(0.0, 100.0)
+                rolling_mean(&mut self.history, raw.clamp(0.0, 100.0), 2)
             }
         }
         #[cfg(not(windows))]
         {
             let mut sys = sysinfo::System::new();
             sys.refresh_cpu_usage();
-            sys.global_cpu_usage()
+            rolling_mean(&mut self.history, sys.global_cpu_usage(), 2)
         }
     }
 }
@@ -308,11 +330,22 @@ fn gpu_temp_nvidia_smi() -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn sample_defaults_to_zero() {
         let s = super::Sample::default();
         assert_eq!(s.cpu, 0.0);
         assert_eq!(s.gpu, 0.0);
         assert!(s.temp_c.is_none());
+    }
+
+    #[test]
+    fn rolling_mean_averages_last_two_readings() {
+        let mut h = VecDeque::new();
+        assert_eq!(rolling_mean(&mut h, 20.0, 2), 20.0);
+        assert_eq!(rolling_mean(&mut h, 40.0, 2), 30.0);
+        // Cap is 2: the 20 drops out, mean of 40 and 60.
+        assert_eq!(rolling_mean(&mut h, 60.0, 2), 50.0);
     }
 }

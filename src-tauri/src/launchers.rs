@@ -786,11 +786,15 @@ pub async fn scan_launcher_games() -> Result<Vec<LauncherGame>, String> {
 /// A launch URI is allowed only if it matches one of the known launcher
 /// schemes with a strict charset. Anything else is refused.
 pub fn valid_launch_uri(uri: &str) -> bool {
-    // steam://rungameid/<digits>
+    // steam://rungameid/<digits> and steam://install/<digits>
     if let Some(rest) = uri.strip_prefix("steam://rungameid/") {
         return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
     }
+    if let Some(rest) = uri.strip_prefix("steam://install/") {
+        return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
+    }
     // com.epicgames.launcher://apps/<ns>%3A<item>%3A<app>?action=launch[&silent=true]
+    // or ?action=install (uninstalled account games)
     if let Some(rest) = uri.strip_prefix("com.epicgames.launcher://apps/") {
         let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
         let parts: Vec<&str> = path.split("%3A").collect();
@@ -799,7 +803,7 @@ pub fn valid_launch_uri(uri: &str) -> bool {
         {
             return false;
         }
-        return query == "action=launch" || query == "action=launch&silent=true";
+        return query == "action=launch" || query == "action=launch&silent=true" || query == "action=install";
     }
     // uplay://launch/<digits>/0
     if let Some(rest) = uri.strip_prefix("uplay://launch/") {
@@ -870,10 +874,15 @@ mod tests {
     #[test]
     fn launch_uri_allows_known_schemes() {
         assert!(valid_launch_uri("steam://rungameid/620"));
+        assert!(valid_launch_uri("steam://install/620"));
+        assert!(!valid_launch_uri("steam://install/abc"));
         assert!(!valid_launch_uri("steam://rungameid/abc"));
         assert!(!valid_launch_uri("steam://rungameid/620;rm"));
         assert!(valid_launch_uri(
             "com.epicgames.launcher://apps/742f165671424189aecdfdadf5ea9755%3A3524134c7a4e4cf2832d8d2a634baef8%3A9d2d0eb64d5c44529cece33fe2a46482?action=launch&silent=true"
+        ));
+        assert!(valid_launch_uri(
+            "com.epicgames.launcher://apps/742f165671424189aecdfdadf5ea9755%3A3524134c7a4e4cf2832d8d2a634baef8%3A9d2d0eb64d5c44529cece33fe2a46482?action=install"
         ));
         assert!(!valid_launch_uri(
             "com.epicgames.launcher://apps/xyz?action=launch"

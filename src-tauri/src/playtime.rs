@@ -22,22 +22,29 @@ use tauri::State;
 // minimal VDF parser (quoted strings + { } blocks)
 // ---------------------------------------------------------------------------
 #[derive(Debug, Clone)]
-enum Vdf {
+pub(crate) enum Vdf {
     Str(String),
     Obj(Vec<(String, Vdf)>),
 }
 
 impl Vdf {
-    fn get<'a>(&'a self, key: &str) -> Option<&'a Vdf> {
+    pub(crate) fn get<'a>(&'a self, key: &str) -> Option<&'a Vdf> {
         if let Vdf::Obj(pairs) = self {
             pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v)
         } else {
             None
         }
     }
-    fn as_str(&self) -> Option<&str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         if let Vdf::Str(s) = self {
             Some(s)
+        } else {
+            None
+        }
+    }
+    pub(crate) fn as_obj(&self) -> Option<&Vec<(String, Vdf)>> {
+        if let Vdf::Obj(pairs) = self {
+            Some(pairs)
         } else {
             None
         }
@@ -100,6 +107,10 @@ fn parse_vdf(text: &str) -> Option<Vdf> {
     let toks = tokenize(text);
     let mut i = 0;
     Some(Vdf::Obj(parse_pairs(&toks, &mut i)))
+}
+
+pub(crate) fn parse_vdf_text(text: &str) -> Option<Vdf> {
+    parse_vdf(text)
 }
 
 // ---------------------------------------------------------------------------

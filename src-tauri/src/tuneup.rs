@@ -1,7 +1,7 @@
 //! PC Tune-Up: temp-file scan/clean and the Windows startup list.
 
 use crate::util::{bg, ps};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -62,7 +62,129 @@ pub async fn clean_temp() -> Result<u64, String> {
     bg(|| Ok(temp_dirs().iter().map(|(_, p)| clear_dir(p)).sum())).await
 }
 
+// ---------------------------------------------------------------------------
+// Startup apps: list (Win32_StartupCommand) + enable/disable via the
+// StartupApproved registry key, the same mechanism Task Manager uses.
+// Disabling writes a 12-byte REG_BINARY value whose first byte is 0x02;
+// enabling deletes the value (absent = enabled). The entry itself is never
+// deleted, so it can always be turned back on.
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct StartupApp {
+    pub name: String,
+    pub command: String,
+    pub location: String,
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+/// Map a Win32_StartupCommand Location to the StartupApproved subkey that
+/// holds its approval state. WOW6432Node (32-bit) Run entries live under
+/// Run32; everything else from a Run key lives under Run; Startup-folder
+/// shortcuts live under StartupFolder.
+fn approved_subkey(location: &str) -> Option<&'static str> {
+    let l = location.to_ascii_lowercase();
+    if l.contains("wow6432node") {
+        Some("Run32")
+    } else if l.contains("currentversion\\run") {
+        Some("Run")
+    } else if l.contains("startup") {
+        Some("StartupFolder")
+    } else {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn startup_enabled(name: &str, location: &str) -> bool {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let Some(sub) = approved_subkey(location) else {
+        return true;
+    };
+    let Ok(approved) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(
+        "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\{sub}"
+    )) else {
+        return true;
+    };
+    match approved.get_raw_value(name) {
+        Ok(v) => v.bytes.first().copied() != Some(2),
+        Err(_) => true,
+    }
+}
+
+#[cfg(not(windows))]
+fn startup_enabled(_name: &str, _location: &str) -> bool {
+    true
+}
+
 #[tauri::command]
-pub async fn get_startup() -> Result<String, String> {
-    bg(|| ps("Get-CimInstance Win32_StartupCommand | Select-Object Name,Command,Location | ConvertTo-Json -Compress")).await
+pub async fn get_startup() -> Result<Vec<StartupApp>, String> {
+    let json = bg(|| {
+        ps("Get-CimInstance Win32_StartupCommand | Select-Object Name,Command,Location | ConvertTo-Json -Compress")
+    })
+    .await?;
+    // PowerShell returns a single object (not an array) for one entry,
+    // and nothing at all when there are none.
+    let mut raw: Vec<StartupApp> = if json.trim().is_empty() {
+        vec![]
+    } else if json.trim_start().starts_with('[') {
+        serde_json::from_str(&json).map_err(|e| e.to_string())?
+    } else {
+        vec![serde_json::from_str(&json).map_err(|e| e.to_string())?]
+    };
+    for a in raw.iter_mut() {
+        a.enabled = startup_enabled(&a.name, &a.location);
+    }
+    Ok(raw)
+}
+
+#[tauri::command]
+pub fn set_startup_enabled(name: String, location: String, enabled: bool) -> Result<(), String> {
+    if name.is_empty() || name.len() > 255 || name.contains('\0') {
+        return Err("invalid startup entry name".into());
+    }
+    #[cfg(windows)]
+    {
+        use winreg::enums::REG_BINARY;
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::{RegKey, RegValue};
+        let Some(sub) = approved_subkey(&location) else {
+            return Err("unsupported startup location".into());
+        };
+        let path = format!(
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\{sub}"
+        );
+        let base = RegKey::predef(HKEY_CURRENT_USER);
+        let key = match base.open_subkey(&path) {
+            Ok(k) => k,
+            Err(_) => base
+                .create_subkey(&path)
+                .map(|(k, _)| k)
+                .map_err(|e| e.to_string())?,
+        };
+        if enabled {
+            // Absent = enabled; deleting a missing value is fine.
+            let _ = key.delete_value(&name);
+        } else {
+            let mut bytes = [0u8; 12];
+            bytes[0] = 2;
+            key.set_raw_value(
+                &name,
+                &RegValue {
+                    bytes: bytes.to_vec().into(),
+                    vtype: REG_BINARY,
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (name, location, enabled);
+        Err("startup toggle is Windows-only".into())
+    }
 }
