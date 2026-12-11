@@ -3,7 +3,7 @@
 //! NEXORA X — Windows gaming utility (Tauri 2 + Rust).
 //!
 //! Backend commands live in modules: stats, network, optimizer, tuneup,
-//! debloat, installer, launchers, deals, torrent, downloader.
+//! debloat, installer, launchers, deals, torrent, downloader, updater.
 
 mod debloat;
 mod deals;
@@ -15,6 +15,7 @@ mod optimizer;
 mod stats;
 mod torrent;
 mod tuneup;
+mod updater;
 mod util;
 
 use downloader::{DownloadDir, HttpState};
@@ -79,6 +80,10 @@ fn main() {
             downloader::torrent_resume,
             downloader::torrent_remove,
             downloader::torrent_list,
+            // self-updater (GitHub releases, changed files only)
+            updater::get_app_version,
+            updater::check_for_updates,
+            updater::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NEXORA X");
