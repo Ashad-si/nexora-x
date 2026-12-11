@@ -716,6 +716,33 @@ fn scan_ea() -> Vec<LauncherGame> {
     out
 }
 
+/// Scan one launcher only. The UI connects launchers manually — nothing
+/// is scanned until the user connects that launcher.
+#[tauri::command]
+pub async fn scan_launcher(name: String) -> Result<Vec<LauncherGame>, String> {
+    bg(move || match name.as_str() {
+        "Steam" => Ok(scan_steam()
+            .into_iter()
+            .map(|s| {
+                let id = s.id.clone();
+                game(
+                    id.clone(),
+                    s.name,
+                    "Steam",
+                    None,
+                    Some(format!("steam://rungameid/{}", &s.id[6..])),
+                )
+            })
+            .collect()),
+        "Epic" => Ok(scan_epic()),
+        "GOG" => Ok(scan_gog()),
+        "Ubisoft" => Ok(scan_ubisoft()),
+        "EA" => Ok(scan_ea()),
+        _ => Err("unknown launcher".into()),
+    })
+    .await
+}
+
 // ---------------------------------------------------------------------------
 // unified scan + launch
 // ---------------------------------------------------------------------------

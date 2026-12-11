@@ -1,38 +1,43 @@
-//! Live CPU/RAM stats and latency probing.
+//! Live CPU/RAM/GPU stats, sampled once a second on a background thread.
+//!
+//! CPU is computed from `GetSystemTimes` deltas — the same source Task
+//! Manager uses. sysinfo's PDH-based `global_cpu_usage()` stuck at 0% on
+//! the user's machine, so it is not used for CPU here. GPU utilisation
+//! comes from the PDH `\GPU Engine(*engtype_3D*)\Utilization Percentage`
+//! counters (summed, clamped to 100) with an `nvidia-smi` fallback.
+//! Temperature is the NVIDIA GPU temperature from `nvidia-smi` when an
+//! NVIDIA GPU is present; otherwise it is absent and the UI shows "—".
+//! Everything degrades to 0 / absent instead of failing: a broken counter
+//! must never take the dashboard down.
 
-use crate::util::bg;
 use serde::Serialize;
-use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-use sysinfo::System;
-use tauri::State;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-pub struct Sys(pub Mutex<System>);
-
-#[derive(Serialize)]
-pub struct Stats {
+#[derive(Clone, Copy, Default, Serialize)]
+pub struct Sample {
     pub cpu: f32,
+    pub gpu: f32,
+    #[serde(rename = "temp_c")]
+    pub temp_c: Option<f32>,
     pub ram_used_gb: f32,
     pub ram_total_gb: f32,
 }
 
+/// Latest sample, written by the sampler thread, read by `get_stats`.
+pub struct Sampler(pub Arc<Mutex<Sample>>);
+
 #[tauri::command]
-pub fn get_stats(state: State<Sys>) -> Stats {
-    let mut sys = state.0.lock().unwrap();
-    sys.refresh_cpu_usage();
-    sys.refresh_memory();
-    let gb = 1024.0 * 1024.0 * 1024.0;
-    Stats {
-        cpu: sys.global_cpu_usage(),
-        ram_used_gb: sys.used_memory() as f32 / gb,
-        ram_total_gb: sys.total_memory() as f32 / gb,
-    }
+pub fn get_stats(state: tauri::State<Sampler>) -> Sample {
+    *state.0.lock().unwrap()
 }
 
 /// Latency = time to open a TCP connection to 1.1.1.1:443.
 #[tauri::command]
 pub async fn ping_ms() -> Result<u32, String> {
+    use crate::util::bg;
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Instant;
     bg(|| {
         let addr = ("1.1.1.1", 443)
             .to_socket_addrs()
@@ -44,4 +49,270 @@ pub async fn ping_ms() -> Result<u32, String> {
         Ok(t.elapsed().as_millis() as u32)
     })
     .await
+}
+
+/// Start the 1 Hz sampler thread. Called once from `setup`.
+pub fn spawn_sampler(shared: Arc<Mutex<Sample>>) {
+    std::thread::spawn(move || {
+        let mut cpu = CpuSampler::new();
+        let mut gpu = GpuSampler::new();
+        let mut ticks: u64 = 0;
+        loop {
+            let mut next = *shared.lock().unwrap();
+            next.cpu = cpu.sample();
+            next.gpu = gpu.sample();
+            let (used, total) = ram_gb();
+            next.ram_used_gb = used;
+            next.ram_total_gb = total;
+            // nvidia-smi takes ~100 ms; ask it every 5 s, not every tick.
+            if ticks % 5 == 0 {
+                if let Some(t) = gpu_temp_nvidia_smi() {
+                    next.temp_c = Some(t);
+                }
+            }
+            ticks += 1;
+            *shared.lock().unwrap() = next;
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+fn ram_gb() -> (f32, f32) {
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    let gb = 1024.0 * 1024.0 * 1024.0;
+    (
+        sys.used_memory() as f32 / gb,
+        sys.total_memory() as f32 / gb,
+    )
+}
+
+// ---------------------------------------------------------------------------
+// CPU: GetSystemTimes deltas (Windows); sysinfo fallback elsewhere
+// ---------------------------------------------------------------------------
+struct CpuSampler {
+    #[cfg(windows)]
+    prev: Option<(u64, u64)>,
+}
+
+impl CpuSampler {
+    fn new() -> Self {
+        Self {
+            #[cfg(windows)]
+            prev: None,
+        }
+    }
+
+    fn sample(&mut self) -> f32 {
+        #[cfg(windows)]
+        {
+            use windows::Win32::Foundation::FILETIME;
+            use windows::Win32::System::Threading::GetSystemTimes;
+            unsafe {
+                let mut idle = FILETIME::default();
+                let mut kernel = FILETIME::default();
+                let mut user = FILETIME::default();
+                if GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)).is_err() {
+                    return 0.0;
+                }
+                let ft = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+                let idle_now = ft(idle);
+                // Kernel time includes idle time on Windows.
+                let total_now = ft(kernel) + ft(user);
+                let usage = match self.prev {
+                    Some((idle_prev, total_prev)) => {
+                        let idle_d = idle_now.saturating_sub(idle_prev);
+                        let total_d = total_now.saturating_sub(total_prev);
+                        if total_d == 0 {
+                            0.0
+                        } else {
+                            (100.0 * (1.0 - idle_d as f64 / total_d as f64)) as f32
+                        }
+                    }
+                    // First sample: nothing to compare against yet.
+                    None => 0.0,
+                };
+                self.prev = Some((idle_now, total_now));
+                usage.clamp(0.0, 100.0)
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let mut sys = sysinfo::System::new();
+            sys.refresh_cpu_usage();
+            sys.global_cpu_usage()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GPU: PDH 3D-engine counters (Windows); nvidia-smi fallback; 0 elsewhere
+// ---------------------------------------------------------------------------
+struct GpuSampler {
+    #[cfg(windows)]
+    pdh: Option<PdhGpu>,
+}
+
+impl GpuSampler {
+    fn new() -> Self {
+        Self {
+            #[cfg(windows)]
+            pdh: PdhGpu::new(),
+        }
+    }
+
+    fn sample(&mut self) -> f32 {
+        #[cfg(windows)]
+        {
+            if let Some(p) = self.pdh.as_mut() {
+                if let Some(v) = p.sample() {
+                    return v;
+                }
+            }
+            // PDH unavailable (no GPU counters): ask nvidia-smi.
+            gpu_util_nvidia_smi().unwrap_or(0.0)
+        }
+        #[cfg(not(windows))]
+        {
+            0.0
+        }
+    }
+}
+
+#[cfg(windows)]
+struct PdhGpu {
+    query: windows::Win32::System::Performance::PDH_HQUERY,
+    counter: windows::Win32::System::Performance::PDH_HCOUNTER,
+}
+
+#[cfg(windows)]
+impl PdhGpu {
+    fn new() -> Option<Self> {
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
+        use windows::Win32::System::Performance::{
+            PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhOpenQueryW,
+        };
+        unsafe {
+            let mut query = Default::default();
+            if PdhOpenQueryW(PCWSTR::null(), 0, &mut query) != ERROR_SUCCESS.0 {
+                return None;
+            }
+            let path: Vec<u16> = "\\GPU Engine(*engtype_3D*)\\Utilization Percentage\0"
+                .encode_utf16()
+                .collect();
+            let mut counter = Default::default();
+            if PdhAddEnglishCounterW(query, PCWSTR(path.as_ptr()), 0, &mut counter)
+                != ERROR_SUCCESS.0
+            {
+                PdhCloseQuery(query);
+                return None;
+            }
+            // First collection primes the counters (values invalid until
+            // the second one).
+            let _ = PdhCollectQueryData(query);
+            let _ = ERROR_MORE_DATA;
+            Some(Self { query, counter })
+        }
+    }
+
+    fn sample(&mut self) -> Option<f32> {
+        use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
+        use windows::Win32::System::Performance::{
+            PdhCollectQueryData, PdhGetFormattedCounterArrayW, PDH_FMT_COUNTERVALUE_ITEM_W,
+            PDH_FMT_DOUBLE,
+        };
+        unsafe {
+            if PdhCollectQueryData(self.query) != ERROR_SUCCESS.0 {
+                return None;
+            }
+            let mut buf_size: u32 = 0;
+            let mut item_count: u32 = 0;
+            let r = PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut buf_size,
+                &mut item_count,
+                None,
+            );
+            if r != ERROR_MORE_DATA.0 && r != ERROR_SUCCESS.0 {
+                return None;
+            }
+            if item_count == 0 {
+                return Some(0.0);
+            }
+            let mut items =
+                vec![PDH_FMT_COUNTERVALUE_ITEM_W::default(); item_count as usize];
+            let r = PdhGetFormattedCounterArrayW(
+                self.counter,
+                PDH_FMT_DOUBLE,
+                &mut buf_size,
+                &mut item_count,
+                Some(items.as_mut_ptr()),
+            );
+            if r != ERROR_SUCCESS.0 {
+                return None;
+            }
+            let total: f64 = items
+                .iter()
+                .take(item_count as usize)
+                .map(|i| i.FmtValue.Anonymous.doubleValue)
+                .sum();
+            Some((total as f32).clamp(0.0, 100.0))
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for PdhGpu {
+    fn drop(&mut self) {
+        use windows::Win32::System::Performance::PdhCloseQuery;
+        unsafe {
+            let _ = PdhCloseQuery(self.query);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn gpu_util_nvidia_smi() -> Option<f32> {
+    crate::util::run(
+        "nvidia-smi",
+        &[
+            "--query-gpu=utilization.gpu",
+            "--format=csv,noheader,nounits",
+        ],
+    )
+    .ok()?
+    .trim()
+    .parse::<f32>()
+    .ok()
+}
+
+/// NVIDIA GPU temperature in °C via nvidia-smi; None without NVIDIA.
+#[cfg(windows)]
+fn gpu_temp_nvidia_smi() -> Option<f32> {
+    crate::util::run(
+        "nvidia-smi",
+        &["--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+    )
+    .ok()?
+    .trim()
+    .parse::<f32>()
+    .ok()
+}
+
+#[cfg(not(windows))]
+fn gpu_temp_nvidia_smi() -> Option<f32> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sample_defaults_to_zero() {
+        let s = super::Sample::default();
+        assert_eq!(s.cpu, 0.0);
+        assert_eq!(s.gpu, 0.0);
+        assert!(s.temp_c.is_none());
+    }
 }

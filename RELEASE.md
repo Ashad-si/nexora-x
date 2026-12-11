@@ -15,7 +15,8 @@ left, and installs **only the files that changed**.
    CARGO_BUILD_JOBS=2 CARGO_PROFILE_RELEASE_LTO=false \
      CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 npx tauri build
    ```
-   This produces `Nexora-X-<version>-x64-setup.exe` and the app exe at
+   This produces `Nexora-X-setup.exe` (no version in the file name — the
+   version is shown inside the app only) and the app exe at
    `src-tauri/target/x86_64-pc-windows-msvc/release/nexora-x.exe`.
 3. **Make the update manifest:**
    ```sh
@@ -25,7 +26,7 @@ left, and installs **only the files that changed**.
    This writes `update.json` with the exe's SHA-256 and download URL.
 4. **Create a GitHub release** on `Ashad-si/nexora-x` with tag
    `v<version>` and upload three assets:
-   - `Nexora-X-<version>-x64-setup.exe` — the full installer (new installs)
+   - `Nexora-X-setup.exe` — the full installer (new installs)
    - `NEXORA-X.exe` — the app exe (what the updater downloads)
    - `update.json` — the manifest (asset name must be exactly `update.json`)
 

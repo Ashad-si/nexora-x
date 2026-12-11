@@ -5,6 +5,7 @@
 //! Backend commands live in modules: stats, network, optimizer, tuneup,
 //! debloat, installer, launchers, deals, torrent, downloader, updater.
 
+mod covers;
 mod debloat;
 mod deals;
 mod downloader;
@@ -12,6 +13,7 @@ mod installer;
 mod launchers;
 mod network;
 mod optimizer;
+mod playtime;
 mod stats;
 mod torrent;
 mod tuneup;
@@ -19,9 +21,9 @@ mod updater;
 mod util;
 
 use downloader::{DownloadDir, HttpState};
-use stats::Sys;
-use std::sync::Mutex;
-use sysinfo::System;
+use playtime::PlaytimeState;
+use stats::Sampler;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use torrent::TorrentState;
 
@@ -35,7 +37,12 @@ fn main() {
                 .unwrap_or_else(|_| std::env::temp_dir().join("nexora-x"));
             let _ = std::fs::create_dir_all(&app_data);
 
-            app.manage(Sys(Mutex::new(System::new_all())));
+            app.manage(Sampler(Arc::new(Mutex::new(stats::Sample::default()))));
+            let sampler = app.state::<Sampler>().0.clone();
+            stats::spawn_sampler(sampler);
+            let playtime = Arc::new(PlaytimeState::new(app_data.join("playtime.json")));
+            playtime::spawn_playtime_watcher(playtime.clone());
+            app.manage(playtime);
             app.manage(TorrentState::new(app_data.join("torrent-session")));
             app.manage(DownloadDir(Mutex::new(util::default_download_dir())));
             app.manage(HttpState(Mutex::new(std::collections::HashMap::new())));
@@ -60,9 +67,14 @@ fn main() {
             // launchers / library
             launchers::detect_launchers,
             launchers::scan_steam,
+            launchers::scan_launcher,
             launchers::scan_launcher_games,
             launchers::launch_uri,
             launchers::launch_exe,
+            covers::resolve_covers,
+            playtime::steam_playtime,
+            playtime::get_playtime,
+            playtime::track_game,
             // deals
             deals::fetch_free_games,
             deals::fetch_deals,
