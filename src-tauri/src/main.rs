@@ -3,29 +3,28 @@
 //! NEXORA X — Windows gaming utility (Tauri 2 + Rust).
 //!
 //! Backend commands live in modules: stats, network, optimizer, tuneup,
-//! debloat, installer, launchers, deals, torrent, downloader, updater.
+//! tweaks, debloat, repair, installer, library, recognize, deals,
+//! torrent, downloader, updater. Games are played straight from their
+//! .exe — no store client is ever opened to launch one. Store data is
+//! read-only: cover-art images and the Deals & Free Games feeds.
 
-mod accounts;
 mod covers;
-mod drivers;
 mod debloat;
 mod deals;
 mod downloader;
-mod epic;
-mod gog;
+mod drivers;
 mod installer;
-mod launchers;
+mod library;
 mod network;
 mod optimizer;
 mod playtime;
 mod recognize;
-mod scan;
+mod repair;
 mod speedtest;
 mod stats;
-mod steam;
 mod torrent;
 mod tuneup;
-mod ubisoft;
+mod tweaks;
 mod updater;
 mod util;
 
@@ -63,36 +62,26 @@ fn main() {
             stats::ping_ms,
             speedtest::speed_test,
             network::set_dns,
-            // optimizer / tune-up / debloat
+            // optimizer / tune-up / tweaks / debloat / repair
             optimizer::run_tweak,
             tuneup::scan_junk,
             tuneup::clean_temp,
             tuneup::get_startup,
             tuneup::set_startup_enabled,
+            tweaks::tweak_list,
+            tweaks::tweak_apply,
+            tweaks::tweak_revert,
+            debloat::appx_list,
             debloat::create_restore_point,
             debloat::remove_appx,
+            repair::repair_run,
+            repair::runtime_install,
             // installer / drivers
             installer::winget_install,
             installer::winget_uninstall,
             installer::winget_installed,
             installer::detect_gpu,
-            // accounts (Steam / Epic / GOG full owned libraries)
-            steam::steam_detect_id,
-            steam::steam_account_status,
-            steam::steam_account_library,
-            epic::epic_login_url,
-            epic::epic_login_webview,
-            epic::epic_exchange_code,
-            epic::epic_disconnect,
-            epic::epic_account_status,
-            epic::epic_account_library,
-            gog::gog_login_url,
-            gog::gog_exchange_code,
-            gog::gog_disconnect,
-            gog::gog_account_status,
-            gog::gog_db_library,
-            gog::gog_account_library,
-            ubisoft::ubisoft_account_library,
+            installer::open_url,
             drivers::nvidia_models,
             drivers::nvidia_driver,
             drivers::amd_driver,
@@ -101,22 +90,11 @@ fn main() {
             drivers::resume_driver_download,
             drivers::pick_driver_folder,
             drivers::install_driver,
-            installer::open_url,
-            // drive scan (the main way games get into the library)
-            scan::list_drives,
-            scan::scan_drives,
-            // add a game by picking its folder
+            // library: add a game by folder, play it from its exe
             recognize::pick_game_folder,
             recognize::recognize_game,
-            // launchers / library
-            launchers::detect_launchers,
-            launchers::scan_steam,
-            launchers::scan_launcher,
-            launchers::scan_launcher_games,
-            launchers::launch_uri,
-            launchers::launch_exe,
+            library::launch_exe,
             covers::resolve_covers,
-            playtime::steam_playtime,
             playtime::get_playtime,
             playtime::track_game,
             // deals

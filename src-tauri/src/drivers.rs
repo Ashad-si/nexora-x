@@ -26,7 +26,7 @@ const NVIDIA_FIND: &str = "https://www.nvidia.com/Download/processFind.aspx";
 
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.7.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.8.0 (https://github.com/Ashad-si/nexora-x)")
         .build()
         .map_err(|e| e.to_string())
 }

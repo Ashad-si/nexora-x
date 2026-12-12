@@ -1,5 +1,7 @@
 //! Add a game by picking its folder: find the game's exe, recognise the
-//! game, and return its name + exe + cover art for the Library.
+//! game, and return its name + exe + cover art for the Library. The game
+//! is always played straight from its exe — recognition is only about
+//! the name and the cover image, never about launching through a store.
 //!
 //! Recognition order:
 //! 1. Steam manifest — if the folder is a Steam library install dir
@@ -20,10 +22,9 @@ use tauri_plugin_dialog::DialogExt;
 pub struct RecognizedGame {
     pub name: String,
     pub exe: String,
-    pub launcher: String,
+    /// `steam:<appid>` when recognised — drives cover art only.
     pub id: Option<String>,
     pub cover: Option<String>,
-    pub hours: u32,
 }
 
 /// Folder picker for the Add-game browse flow. Returns null on cancel.
@@ -57,10 +58,8 @@ pub async fn recognize_game(folder: String) -> Result<RecognizedGame, String> {
         return Ok(RecognizedGame {
             name,
             exe: exe_str,
-            launcher: "Steam".into(),
             id: Some(format!("steam:{appid}")),
             cover: Some(steam_cover(&appid)),
-            hours: 0,
         });
     }
 
@@ -75,12 +74,8 @@ pub async fn recognize_game(folder: String) -> Result<RecognizedGame, String> {
                 return Ok(RecognizedGame {
                     name: found_name,
                     exe: exe_str,
-                    // not necessarily a Steam install — keep the honest label,
-                    // the steam id only drives cover art + playtime lookup.
-                    launcher: "Manual".into(),
                     id: Some(format!("steam:{appid}")),
                     cover: Some(steam_cover(&appid)),
-                    hours: 0,
                 });
             }
         }
@@ -90,10 +85,8 @@ pub async fn recognize_game(folder: String) -> Result<RecognizedGame, String> {
     Ok(RecognizedGame {
         name: title,
         exe: exe_str,
-        launcher: "Manual".into(),
         id: None,
         cover: None,
-        hours: 0,
     })
 }
 
@@ -207,7 +200,7 @@ fn parse_manifest(text: &str) -> Option<(String, String, String)> {
 /// Search the public Steam store for `term`; return (appid, name) of the
 /// first result.
 async fn steam_store_search(term: &str) -> Option<(String, String)> {
-    let client = crate::accounts::http_client().ok()?;
+    let client = crate::util::http_client().ok()?;
     let v: serde_json::Value = client
         .get("https://store.steampowered.com/api/storesearch/")
         .query(&[("term", term), ("l", "en"), ("cc", "US")])

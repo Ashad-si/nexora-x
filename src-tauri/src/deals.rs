@@ -42,7 +42,7 @@ pub struct Deal {
 
 fn http() -> reqwest::Client {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.3.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.8.0 (https://github.com/Ashad-si/nexora-x)")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .unwrap_or_else(|_| reqwest::Client::new())

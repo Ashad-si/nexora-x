@@ -61,6 +61,16 @@ pub fn default_download_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
+/// Shared HTTP client for store-data lookups (cover art, deals). These are
+/// read-only data feeds — the app never signs in to or launches a store.
+pub fn http_client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("NEXORA-X/0.8.0 (https://github.com/Ashad-si/nexora-x)")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

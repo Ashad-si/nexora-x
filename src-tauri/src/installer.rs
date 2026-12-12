@@ -56,11 +56,11 @@ pub async fn detect_gpu() -> Result<String, String> {
 
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
+    // Store pages for Deals & Free Games links, plus driver sites.
+    // No account sign-in pages: the app never signs in to a store.
     let allowed = [
         "https://store.epicgames.com/", "https://store.steampowered.com/",
         "https://www.cheapshark.com/redirect?dealID=", "https://www.nvidia.com/", "https://www.amd.com/",
-        // account sign-in pages (Epic / GOG login, Steam API key page)
-        "https://www.epicgames.com/", "https://auth.gog.com/", "https://steamcommunity.com/",
         "https://www.gog.com/",
     ];
     if !allowed.iter().any(|p| url.starts_with(p)) || url.contains(' ') || url.contains('"') {
