@@ -105,9 +105,28 @@ impl LibrqbitEngine {
                 opts.trackers.insert(u);
             }
         }
-        let session = librqbit::Session::new_with_opts(session_dir, opts)
-            .await
-            .map_err(|e| e.to_string())?;
+        // DHT state persistence is off: PersistentDht::create hard-fails
+        // session startup on some PCs ("error initializing persistent
+        // DHT"), which killed every magnet. DHT itself still works —
+        // it just re-bootstraps on each launch.
+        if let Some(dht) = opts.dht.as_mut() {
+            dht.persistence = None;
+        }
+        let session = match librqbit::Session::new_with_opts(session_dir.clone(), opts).await {
+            Ok(s) => s,
+            Err(first) => {
+                // Never let a session quirk kill magnets entirely: retry
+                // with DHT off (trackers still find peers).
+                let mut opts = librqbit::SessionOptions::default();
+                opts.persistence = Some(librqbit::SessionPersistenceConfig::Json {
+                    folder: Some(session_dir.clone()),
+                });
+                opts.dht = None;
+                librqbit::Session::new_with_opts(session_dir, opts)
+                    .await
+                    .map_err(|e| format!("torrent engine failed to start: {first} / {e}"))?
+            }
+        };
         Ok(Self {
             session,
             torrents: Mutex::new(HashMap::new()),

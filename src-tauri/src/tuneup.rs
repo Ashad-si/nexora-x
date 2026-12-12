@@ -44,11 +44,81 @@ fn clear_dir(p: &Path) -> u64 {
     freed
 }
 
-fn temp_dirs() -> Vec<(String, PathBuf)> {
-    let mut v = vec![("User temp files".to_string(), std::env::temp_dir())];
-    if let Ok(w) = std::env::var("WINDIR") {
-        v.push(("Windows temp files".to_string(), PathBuf::from(w).join("Temp")));
+/// Junk categories: (label, folders whose *contents* are junk).
+/// Only well-known cache/temp locations — never app data, saves or
+/// settings. Locked files (app running) are skipped by clear_dir.
+fn junk_categories() -> Vec<(String, Vec<PathBuf>)> {
+    let local = std::env::var("LOCALAPPDATA").map(PathBuf::from).ok();
+    let roaming = std::env::var("APPDATA").map(PathBuf::from).ok();
+    let windir = std::env::var("WINDIR").map(PathBuf::from).ok();
+    let mut v: Vec<(String, Vec<PathBuf>)> = vec![
+        ("User temp files".into(), vec![std::env::temp_dir()]),
+    ];
+    if let Some(w) = &windir {
+        v.push(("Windows temp files".into(), vec![w.join("Temp")]));
+        v.push((
+            "Windows Update cache".into(),
+            vec![w.join("SoftwareDistribution").join("Download")],
+        ));
     }
+    // Browser caches: every profile's Cache / Code Cache / GPUCache.
+    let browser = |base: PathBuf| -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        if let Ok(rd) = fs::read_dir(&base) {
+            for e in rd.flatten() {
+                if e.path().is_dir() {
+                    for sub in ["Cache", "Code Cache", "GPUCache"] {
+                        out.push(e.path().join(sub));
+                    }
+                }
+            }
+        }
+        out
+    };
+    if let Some(l) = &local {
+        v.push(("Chrome cache".into(), browser(l.join("Google/Chrome/User Data"))));
+        v.push(("Edge cache".into(), browser(l.join("Microsoft/Edge/User Data"))));
+        v.push(("Brave cache".into(), browser(l.join("BraveSoftware/Brave-Browser/User Data"))));
+        v.push((
+            "Shader caches (DirectX / NVIDIA / AMD)".into(),
+            vec![
+                l.join("D3DSCache"),
+                l.join("NVIDIA/DXCache"),
+                l.join("NVIDIA/GLCache"),
+                l.join("AMD/DxCache"),
+                l.join("AMD/DxcCache"),
+            ],
+        ));
+        v.push((
+            "Crash dumps & error reports".into(),
+            vec![
+                l.join("CrashDumps"),
+                l.join("Microsoft/Windows/WER"),
+            ],
+        ));
+        v.push(("Spotify cache".into(), vec![l.join("Spotify/Data")]));
+    }
+    if let Some(r) = &roaming {
+        v.push((
+            "Discord cache".into(),
+            vec![
+                r.join("discord/Cache"),
+                r.join("discord/Code Cache"),
+                r.join("discord/GPUCache"),
+            ],
+        ));
+    }
+    // Recycle Bin on the system drive.
+    if let Some(w) = &windir {
+        if let Some(drive) = w.components().next() {
+            v.push((
+                "Recycle Bin".into(),
+                vec![PathBuf::from(drive.as_os_str()).join("$Recycle.Bin")],
+            ));
+        }
+    }
+    // Keep only categories with at least one existing folder.
+    v.retain(|(_, dirs)| dirs.iter().any(|d| d.is_dir()));
     v
 }
 
@@ -64,8 +134,11 @@ pub async fn scan_junk(app: tauri::AppHandle) -> Result<Vec<Junk>, String> {
         let mut files: u64 = 0;
         let mut last_emit = std::time::Instant::now();
         let mut out = Vec::new();
-        for (name, dir) in temp_dirs() {
-            let bytes = dir_size_progress(&dir, &mut found, &mut files, &mut last_emit, &app);
+        for (name, dirs) in junk_categories() {
+            let mut bytes = 0;
+            for dir in &dirs {
+                bytes += dir_size_progress(dir, &mut found, &mut files, &mut last_emit, &app);
+            }
             out.push(Junk { name, bytes });
         }
         let _ = app.emit(
@@ -113,7 +186,14 @@ fn dir_size_progress(
 
 #[tauri::command]
 pub async fn clean_temp() -> Result<u64, String> {
-    bg(|| Ok(temp_dirs().iter().map(|(_, p)| clear_dir(p)).sum())).await
+    bg(|| {
+        Ok(junk_categories()
+            .iter()
+            .flat_map(|(_, dirs)| dirs.iter())
+            .map(|p| clear_dir(p))
+            .sum())
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------------

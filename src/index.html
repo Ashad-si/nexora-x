@@ -360,6 +360,12 @@ function fmtPlay(g){const s=playSeconds(g),h=Math.floor(s/3600),m=Math.floor(s%3
  if(h&&m)return h+' h '+m+' min played';if(h)return h+' h played';
  if(m)return m+' min played';return '0 min played'}
 window.coverFallback=(img,hdr)=>{if(hdr&&!img.dataset.fb){img.dataset.fb='1';img.src=hdr}else img.remove()};
+/* Deals art: many small Steam games have no portrait library cover.
+   Fall back portrait -> header -> wide capsule -> gradient tile. */
+window.dealFallback=img=>{const m=img.src.match(/steam\/apps\/(\d+)\//);
+ if(m&&!img.dataset.fb){img.dataset.fb='1';img.src='https://cdn.cloudflare.steamstatic.com/steam/apps/'+m[1]+'/header.jpg';return}
+ if(m&&img.dataset.fb==='1'){img.dataset.fb='2';img.src='https://cdn.cloudflare.steamstatic.com/steam/apps/'+m[1]+'/capsule_616x353.jpg';return}
+ img.remove()};
 function coverImg(g,land){
  const url=g.id?covers[g.id]:(g.cover||null);
  if(url){const hdr=g.id?.startsWith('steam:')?`https://cdn.cloudflare.steamstatic.com/steam/apps/${g.id.slice(6)}/header.jpg`:'';
@@ -552,12 +558,12 @@ $('#runtime-rows').addEventListener('click',async e=>{
 let dealTab='free';
 function renderDashDeals(rows){
  const box=$('#dash-deals');if(!box)return;
- box.innerHTML=(rows||[]).slice(0,3).map(r=>`<div class="deal"><div style="width:44px;height:44px;border-radius:10px;background:${art(r.title)};overflow:hidden;flex:none">${r.image?`<img src="${esc(r.image)}" style="width:100%;height:100%;object-fit:cover" alt="" onerror="this.remove()">`:''}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">${esc(r.title)}</div><div style="font-size:12px;color:#A39A90">${esc(r.store)}${r.ends?' · '+esc(r.ends):''}</div></div><span class="pill" style="color:#1A0A02;background:#FFB01F">${dealTab==='free'?'FREE':'-'+r.savings+'%'}</span></div>`).join('')||'<div class="mut">Nothing right now.</div>'}
+ box.innerHTML=(rows||[]).slice(0,3).map(r=>`<div class="deal"><div style="width:44px;height:44px;border-radius:10px;background:${art(r.title)};overflow:hidden;flex:none">${r.image?`<img src="${esc(r.image)}" style="width:100%;height:100%;object-fit:cover" alt="" onerror="dealFallback(this)">`:''}</div><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px">${esc(r.title)}</div><div style="font-size:12px;color:#A39A90">${esc(r.store)}${r.ends?' · '+esc(r.ends):''}</div></div><span class="pill" style="color:#1A0A02;background:#FFB01F">${dealTab==='free'?'FREE':'-'+r.savings+'%'}</span></div>`).join('')||'<div class="mut">Nothing right now.</div>'}
 async function loadDeals(){const box=$('#deals-grid');box.innerHTML='<div class="mut">Loading…</div>';let rows=[];
  try{rows=dealTab==='free'?await call('fetch_free_games'):await call('fetch_deals')}
  catch(e){box.innerHTML=`<div class="mut">Could not load ${dealTab==='free'?'free games':'discounts'}: ${esc(String(e))}</div>`;renderDashDeals([]);return}
  box.innerHTML=rows.map(r=>{
-  const img=r.image?`<div class="cover"><img src="${esc(r.image)}" alt="" loading="lazy" onerror="this.remove()"></div>`:`<div class="cover" style="background:${art(r.title)}"></div>`;
+  const img=`<div class="cover" style="background:${art(r.title)}">${r.image?`<img src="${esc(r.image)}" alt="" loading="lazy" onerror="dealFallback(this)">`:''}</div>`;
   const meta=dealTab==='free'?`${r.ends?esc(r.ends):'Free to play'}`:`$${esc(r.sale_price)} <s style="color:#A39A90">$${esc(r.normal_price)}</s>`;
   const tag=dealTab==='free'?'FREE':'-'+r.savings+'%';
   return `<div class="card gcard">${img}<div class="mut" style="font-size:12px">${esc(r.store)}</div><div class="t">${esc(r.title)}</div><div class="mut">${meta}</div><div style="display:flex;align-items:center;gap:10px"><span class="pill" style="background:#FFB01F;color:#1A0A02">${esc(tag)}</span><button class="btn bs" data-open="${esc(r.url)}" style="height:38px;flex:1">Open</button></div></div>`}).join('')||'<div class="mut">Nothing right now.</div>';
@@ -605,7 +611,7 @@ refreshInstalled();
 listen?.('app-progress',ev=>{const p=ev.payload;if(!p)return;
  const i=APPS.findIndex(a=>(a[1]||'hdsentinel')===p.id);if(i<0)return;
  const pct=$(`#app-prog-${i} [data-app-pct]`);
- if(pct)pct.textContent=(p.mb||0).toFixed(1)+' MB · '+(p.mbps||0).toFixed(1)+' Mbps'});
+ if(pct)pct.textContent=p.mb>0?(p.mb).toFixed(1)+' MB · '+(p.mbps||0).toFixed(1)+' Mbps':'Preparing…'});
 $('#apps-grid').addEventListener('click',async e=>{
  const cancel=e.target.closest('[data-app-cancel]');
  if(cancel){const app=APPS[+cancel.dataset.appCancel];
@@ -627,8 +633,8 @@ $('#apps-grid').addEventListener('click',async e=>{
  b.disabled=false;b.textContent=was;refreshInstalled()});
 
 /* drivers */
-const GPUS={NVIDIA:['GeForce RTX 50 Series','GeForce RTX 40 Series','GeForce RTX 30 Series','GeForce RTX 20 Series','GeForce GTX 16 Series'],AMD:['Radeon RX 9000 Series','Radeon RX 7000 Series','Radeon RX 6000 Series','Radeon RX 5000 Series']};
-const AMD_MODELS={'Radeon RX 9000 Series':[['Radeon RX 9070 XT','9070-xt'],['Radeon RX 9070','9070'],['Radeon RX 9060 XT','9060-xt'],['Radeon RX 9060','9060']],'Radeon RX 7000 Series':[['Radeon RX 7900 XTX','7900-xtx'],['Radeon RX 7900 XT','7900-xt'],['Radeon RX 7800 XT','7800-xt'],['Radeon RX 7700 XT','7700-xt'],['Radeon RX 7600 XT','7600-xt'],['Radeon RX 7600','7600']],'Radeon RX 6000 Series':[['Radeon RX 6900 XT','6900-xt'],['Radeon RX 6800 XT','6800-xt'],['Radeon RX 6800','6800'],['Radeon RX 6700 XT','6700-xt'],['Radeon RX 6600 XT','6600-xt'],['Radeon RX 6600','6600']],'Radeon RX 5000 Series':[['Radeon RX 5700 XT','5700-xt'],['Radeon RX 5700','5700'],['Radeon RX 5600 XT','5600-xt']]};
+const GPUS={NVIDIA:['GeForce RTX 50 Series','GeForce RTX 40 Series','GeForce RTX 30 Series','GeForce RTX 20 Series','GeForce GTX 16 Series','GeForce GTX 10 Series'],AMD:['Radeon RX 9000 Series','Radeon RX 7000 Series','Radeon RX 6000 Series','Radeon RX 5000 Series','Radeon RX 500 Series']};
+const AMD_MODELS={'Radeon RX 9000 Series':[['Radeon RX 9070 XT','9070-xt'],['Radeon RX 9070','9070'],['Radeon RX 9060 XT','9060-xt'],['Radeon RX 9060','9060']],'Radeon RX 7000 Series':[['Radeon RX 7900 XTX','7900-xtx'],['Radeon RX 7900 XT','7900-xt'],['Radeon RX 7800 XT','7800-xt'],['Radeon RX 7700 XT','7700-xt'],['Radeon RX 7600 XT','7600-xt'],['Radeon RX 7600','7600']],'Radeon RX 6000 Series':[['Radeon RX 6900 XT','6900-xt'],['Radeon RX 6800 XT','6800-xt'],['Radeon RX 6800','6800'],['Radeon RX 6700 XT','6700-xt'],['Radeon RX 6600 XT','6600-xt'],['Radeon RX 6600','6600']],'Radeon RX 5000 Series':[['Radeon RX 5700 XT','5700-xt'],['Radeon RX 5700','5700'],['Radeon RX 5600 XT','5600-xt']],'Radeon RX 500 Series':[['Radeon RX 590','590'],['Radeon RX 580','580'],['Radeon RX 570','570'],['Radeon RX 560','560'],['Radeon RX 550','550']]};
 let vendor='NVIDIA',notebook=false;
 async function refreshModels(){const s=$('#gpu-sel').value;
  if(vendor==='NVIDIA'){$('#gpu-model').innerHTML='<option value="">Loading models…</option>';
@@ -676,7 +682,7 @@ $('#drv-go').onclick=async()=>{if(drvBusy)return;const s=$('#gpu-sel').value,m=$
  try{$('#drv-status').textContent='Finding the latest driver…';
   const info=vendor==='NVIDIA'?await call('nvidia_driver',{series:s,pfid:m,notebook}):await call('amd_driver',{series:s,model:m});
   $('#drv-status').textContent=`Downloading ${vendor} driver ${info.version}…`;
-  const r=await call('download_driver',{url:info.url,filename:(vendor==='NVIDIA'?`nvidia-driver-${info.version}.exe`:`amd-driver-${info.version}.exe`),dest_dir:drvFolder});
+  const r=await call('download_driver',{url:info.url,filename:(vendor==='NVIDIA'?`nvidia-driver-${info.version}.exe`:`amd-driver-${info.version}.exe`),destDir:drvFolder});
   if(r.cancelled){$('#drv-status').textContent='Download cancelled.';$('#drv-bar').style.width='0%'}
   else if(r.paused){drvFile=r.path;drvPaused=true;$('#drv-pause').textContent='Resume';$('#drv-status').textContent='Paused at '+fmt(r.downloaded)+(r.total?' of '+fmt(r.total):'');drvBusy=false;b.textContent='Download & Install driver';return}
   else{drvFile=r.path;await installDownloaded(r.path)}}
@@ -693,7 +699,7 @@ function addDl(id,name,txt,kind){const box=$('#dl-rows');if(!box.dataset.has){bo
 function dlRowDone(id,txt){const r=$('#dl-'+id);if(!r)return;r.querySelectorAll('[data-dl-act]').forEach(b=>b.disabled=true);if(txt)upd(id,100,txt)}
 async function dlAct(act,id){const kind=dlKind[id];if(!kind)return;
  try{if(kind==='http'){await call(act==='pause'?'http_pause':act==='resume'?'http_resume':'http_cancel',{id})}
-  else{await call(act==='pause'?'torrent_pause':act==='resume'?'torrent_resume':'torrent_remove',{id,delete_files:false})}
+  else{await call(act==='pause'?'torrent_pause':act==='resume'?'torrent_resume':'torrent_remove',{id,deleteFiles:false})}
   if(act==='cancel'){$('#dl-'+id)?.remove();delete dlKind[id]}}
  catch(e){fail(e)}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dl-act]');if(!b)return;

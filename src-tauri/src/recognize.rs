@@ -95,55 +95,83 @@ fn steam_cover(appid: &str) -> String {
     format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900_2x.jpg")
 }
 
-/// `.exe` files directly inside `dir` with (path, size), skipping
-/// uninstallers, setups and redist installers.
+/// `.exe` files inside `dir` and its subfolders (depth 3) with
+/// (path, size), skipping uninstallers, setups and redist installers.
+/// Many games keep the real exe nested — Unreal titles use
+/// `Binaries/Win64/<Game>.exe` (Days Gone), others `bin/x64/…` — so a
+/// top-level-only scan misses them entirely.
 fn list_exes(dir: &Path) -> Vec<(PathBuf, u64)> {
     const SKIP: &[&str] = &[
         "uninstall", "unins", "setup", "redist", "vcredist", "dxsetup", "crashhandler",
-        "crashpad", "eacsetup",
+        "crashpad", "eacsetup", "easyanticheat", "battleye", "be_service",
     ];
-    let mut out = Vec::new();
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return out;
-    };
-    for entry in rd.flatten() {
-        let p = entry.path();
-        if !p
-            .extension()
-            .map(|x| x.eq_ignore_ascii_case("exe"))
-            .unwrap_or(false)
-        {
-            continue;
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64)>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                if depth < 3 {
+                    walk(&p, depth + 1, out);
+                }
+                continue;
+            }
+            if !p
+                .extension()
+                .map(|x| x.eq_ignore_ascii_case("exe"))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let stem = p
+                .file_stem()
+                .and_then(|x| x.to_str())
+                .unwrap_or("")
+                .to_lowercase();
+            if SKIP.iter().any(|s| stem.contains(s)) {
+                continue;
+            }
+            out.push((p, entry.metadata().map(|m| m.len()).unwrap_or(0)));
         }
-        let stem = p
-            .file_stem()
-            .and_then(|x| x.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if SKIP.iter().any(|s| stem.contains(s)) {
-            continue;
-        }
-        out.push((p, entry.metadata().map(|m| m.len()).unwrap_or(0)));
     }
+    let mut out = Vec::new();
+    walk(dir, 0, &mut out);
     out
 }
 
-/// Pick the game's main exe: the one whose stem matches the folder name,
-/// otherwise the largest remaining exe.
+/// Pick the game's main exe: name matching the folder first, then the
+/// classic `Binaries/Win64` location, otherwise the largest exe.
 fn pick_main_exe(dir: &Path, exes: &[(PathBuf, u64)]) -> Option<PathBuf> {
     if exes.is_empty() {
         return None;
     }
     if let Some(folder) = dir.file_name().and_then(|x| x.to_str()) {
         let want = norm(folder);
-        if let Some((p, _)) = exes.iter().find(|(p, _)| {
-            p.file_stem()
-                .and_then(|x| x.to_str())
-                .map(|s| norm(s) == want)
-                .unwrap_or(false)
-        }) {
-            return Some(p.clone());
+        let mut matches: Vec<&(PathBuf, u64)> = exes
+            .iter()
+            .filter(|(p, _)| {
+                p.file_stem()
+                    .and_then(|x| x.to_str())
+                    .map(|s| norm(s) == want)
+                    .unwrap_or(false)
+            })
+            .collect();
+        // Shallowest match wins (a top-level exe beats a nested copy).
+        matches.sort_by_key(|(p, _)| p.components().count());
+        if let Some((p, _)) = matches.first() {
+            return Some((*p).clone());
         }
+    }
+    let win64: Vec<&(PathBuf, u64)> = exes
+        .iter()
+        .filter(|(p, _)| {
+            let lower = p.to_string_lossy().to_lowercase().replace('\\', "/");
+            lower.contains("binaries/win64/") || lower.contains("bin/win64/")
+        })
+        .collect();
+    if let Some((p, _)) = win64.iter().max_by_key(|(_, size)| *size) {
+        return Some((*p).clone());
     }
     exes.iter().max_by_key(|(_, size)| *size).map(|(p, _)| p.clone())
 }
@@ -383,6 +411,20 @@ mod tests {
             "Grand Theft Auto V"
         );
         assert_eq!(clean_title(Path::new("D:/Games/DEVOUR")), "DEVOUR");
+    }
+
+    #[test]
+    fn nested_unreal_exe_is_found() {
+        // Days Gone layout: exe buried in Binaries/Win64.
+        let dir = tmpdir("daysgone").join("Days Gone");
+        let win64 = dir.join("Binaries").join("Win64");
+        std::fs::create_dir_all(&win64).unwrap();
+        std::fs::write(win64.join("DaysGone.exe"), vec![0u8; 4096]).unwrap();
+        std::fs::write(dir.join("Uninstall.exe"), vec![0u8; 128]).unwrap();
+        let exes = list_exes(&dir);
+        let picked = pick_main_exe(&dir, &exes).unwrap();
+        assert!(picked.ends_with("DaysGone.exe"), "{picked:?}");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
     }
 
     #[test]

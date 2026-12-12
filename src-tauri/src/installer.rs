@@ -185,9 +185,12 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
             folder.as_str(),
             "--accept-package-agreements",
             "--accept-source-agreements",
+            "--disable-interactivity",
         ])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
+        // Null stdio, never piped-and-unread: a full pipe buffer would
+        // block winget mid-download (stuck at 0 MB forever).
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

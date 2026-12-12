@@ -45,6 +45,8 @@ fn nvidia_psid(series: &str, notebook: bool) -> Option<&'static str> {
         ("GeForce RTX 20 Series", true) => Some("111"),
         ("GeForce GTX 16 Series", false) => Some("112"),
         ("GeForce GTX 16 Series", true) => Some("104"),
+        ("GeForce GTX 10 Series", false) => Some("101"),
+        ("GeForce GTX 10 Series", true) => Some("102"),
         _ => None,
     }
 }
@@ -212,12 +214,13 @@ fn amd_product_page(series: &str, model_slug: &str) -> Option<String> {
     {
         return None;
     }
+    // Series generation digits: "9000" for RX 9000, "500" for RX 500.
     let gen: String = series
         .chars()
         .filter(|c| c.is_ascii_digit())
         .take(4)
         .collect();
-    if gen.len() != 4 {
+    if gen.len() != 4 && gen.len() != 3 {
         return None;
     }
     Some(format!(
@@ -702,6 +705,7 @@ mod tests {
         assert_eq!(nvidia_psid("GeForce RTX 50 Series", false), Some("131"));
         assert_eq!(nvidia_psid("GeForce RTX 50 Series", true), Some("133"));
         assert_eq!(nvidia_psid("GeForce RTX 40 Series", false), Some("127"));
+        assert_eq!(nvidia_psid("GeForce GTX 10 Series", false), Some("101"));
         assert_eq!(nvidia_psid("Nope", false), None);
     }
 

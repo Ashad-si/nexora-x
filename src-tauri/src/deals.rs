@@ -316,7 +316,11 @@ pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
     Ok(arr.iter()
         .filter_map(|d| {
             let title = d.get("title")?.as_str()?.to_string();
-            let store_id = d.get("storeID")?.as_i64()?;
+            // CheapShark sends storeID as a string ("25"), not a number —
+            // as_i64() alone filtered out every deal (empty Discounts tab).
+            let store_id = d
+                .get("storeID")
+                .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|t| t.parse().ok())))?;
             let sale = d.get("salePrice")?.as_str()?.to_string();
             let normal = d.get("normalPrice")?.as_str()?.to_string();
             let savings = d
