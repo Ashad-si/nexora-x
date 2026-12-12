@@ -13,6 +13,7 @@ mod debloat;
 mod deals;
 mod downloader;
 mod drivers;
+mod icons;
 mod installer;
 mod library;
 mod network;
@@ -64,6 +65,7 @@ fn main() {
             network::set_dns,
             // optimizer / tune-up / tweaks / debloat / repair
             optimizer::run_tweak,
+            optimizer::background_apps,
             tuneup::scan_junk,
             tuneup::clean_temp,
             tuneup::get_startup,
@@ -77,9 +79,11 @@ fn main() {
             repair::repair_run,
             repair::runtime_install,
             // installer / drivers
-            installer::winget_install,
+            installer::apps_installed,
+            installer::download_app,
+            installer::download_hdsentinel,
+            installer::pick_app_folder,
             installer::winget_uninstall,
-            installer::winget_installed,
             installer::detect_gpu,
             installer::open_url,
             drivers::nvidia_models,

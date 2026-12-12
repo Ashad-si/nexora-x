@@ -311,6 +311,20 @@ const TWEAKS: &[Tweak] = &[
         id: "upnp_ssdp_off", name: "UPnP & SSDP Off", desc: "Disables UPnP/SSDP discovery.", recommended: false,
         actions: &[svc("SSDPSRV", 3), svc("upnphost", 3)],
     },
+    Tweak {
+        id: "delivery_optimization_off", name: "Delivery Optimization Off", desc: "Stops Windows sharing update files with other PCs and downloading in the background.", recommended: false,
+        actions: &[
+            reg(Hklm, r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0),
+            svc("DoSvc", 3),
+        ],
+    },
+    Tweak {
+        id: "background_apps_off", name: "Background Apps Off", desc: "Stops apps running in the background when you are not using them.", recommended: false,
+        actions: &[
+            reg(Hkcu, r"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", 1),
+            reg(Hklm, APP_PRIVACY, "LetAppsRunInBackground", 2),
+        ],
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -632,7 +646,7 @@ mod tests {
 
     #[test]
     fn catalog_has_38_tweaks_6_recommended() {
-        assert_eq!(TWEAKS.len(), 38);
+        assert_eq!(TWEAKS.len(), 40);
         assert_eq!(TWEAKS.iter().filter(|t| t.recommended).count(), 6);
         let mut ids = HashSet::new();
         for t in TWEAKS {

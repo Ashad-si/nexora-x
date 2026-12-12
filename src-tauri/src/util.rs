@@ -65,7 +65,7 @@ pub fn default_download_dir() -> PathBuf {
 /// read-only data feeds — the app never signs in to or launches a store.
 pub fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.8.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.9.0 (https://github.com/Ashad-si/nexora-x)")
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())

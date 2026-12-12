@@ -78,6 +78,9 @@ pub struct StartupApp {
     pub location: String,
     #[serde(default)]
     pub enabled: bool,
+    /// The app's own icon as a data URL, extracted from its exe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// Map a Win32_StartupCommand Location to the StartupApproved subkey that
@@ -138,7 +141,25 @@ pub async fn get_startup() -> Result<Vec<StartupApp>, String> {
     for a in raw.iter_mut() {
         a.enabled = startup_enabled(&a.name, &a.location);
     }
-    Ok(raw)
+    // The same app often appears twice (HKCU + HKLM Run keys with the
+    // identical command) — show it once. Icons come from the exe itself
+    // so each row is recognizable without reading the path.
+    let mut seen = std::collections::HashSet::new();
+    raw.retain(|a| {
+        seen.insert(format!(
+            "{}|{}",
+            a.name.to_ascii_lowercase(),
+            a.command.to_ascii_lowercase()
+        ))
+    });
+    bg(move || {
+        for a in raw.iter_mut() {
+            a.icon = crate::icons::command_exe_path(&a.command)
+                .and_then(|p| crate::icons::exe_icon_data_url(&p));
+        }
+        Ok(raw)
+    })
+    .await
 }
 
 #[tauri::command]

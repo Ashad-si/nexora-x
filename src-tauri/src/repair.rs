@@ -1,19 +1,19 @@
 //! Repair & Runtimes: Windows system-file repair (SFC / DISM) and the
 //! common runtimes games and apps expect to already be installed.
 //!
-//! Repairs stream their output to the UI on the `repair-progress` event
-//! ({ id, line, done, ok }) because SFC and DISM take minutes — the user
-//! sees live progress instead of a frozen button. Only one repair runs
-//! at a time. Runtime installs go through winget, the same route the App
-//! Installer uses, with an allow-list of package ids.
+//! Repairs open a real CMD window and run there, exactly like running
+//! them natively in Windows — the user watches the genuine progress and
+//! result in the console. Runtimes download the official installer from
+//! Microsoft (always the latest version), then open the setup so the
+//! user installs it themselves. Download progress streams to the UI on
+//! the `repair-progress` event ({ id, line, done, ok }).
 
-use crate::util::{bg, run};
 use serde::Serialize;
-use std::io::Read;
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter};
 
-static REPAIR_RUNNING: AtomicBool = AtomicBool::new(false);
+static RUNTIME_BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Serialize)]
 struct RepairProgress {
@@ -35,118 +35,132 @@ fn emit(app: &AppHandle, id: &str, line: &str, done: bool, ok: bool) {
     );
 }
 
-/// The repair commands, allow-listed by id.
-fn repair_command(id: &str) -> Option<(&'static str, &'static [&'static str])> {
+/// The repair commands, allow-listed by id: the line typed into CMD.
+fn repair_command_line(id: &str) -> Option<&'static str> {
     match id {
-        "sfc" => Some(("sfc", &["/scannow"])),
-        "dism_check" => Some(("DISM", &["/Online", "/Cleanup-Image", "/CheckHealth"])),
-        "dism_scan" => Some(("DISM", &["/Online", "/Cleanup-Image", "/ScanHealth"])),
-        "dism_restore" => Some(("DISM", &["/Online", "/Cleanup-Image", "/RestoreHealth"])),
+        "sfc" => Some("sfc /scannow"),
+        "dism_check" => Some("DISM /Online /Cleanup-Image /CheckHealth"),
+        "dism_scan" => Some("DISM /Online /Cleanup-Image /ScanHealth"),
+        "dism_restore" => Some("DISM /Online /Cleanup-Image /RestoreHealth"),
         _ => None,
     }
 }
 
-/// Run a repair (SFC / DISM), streaming output lines to the UI.
-/// Resolves when the repair finishes; `ok` in the final event and the
-/// return value say whether it succeeded.
+/// Open a CMD window and run the repair in it, like Windows natively.
+/// `/k` keeps the window open after the repair so the result stays
+/// readable. The app already runs as administrator, so CMD inherits it.
 #[tauri::command]
-pub async fn repair_run(app: AppHandle, id: String) -> Result<bool, String> {
-    let (cmd, args) = repair_command(&id).ok_or("unknown repair")?;
-    if REPAIR_RUNNING.swap(true, Ordering::SeqCst) {
-        return Err("a repair is already running".into());
-    }
-    let result = bg(move || {
-        let mut command = std::process::Command::new(cmd);
-        command
-            .args(args)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
+pub async fn repair_run(id: String) -> Result<bool, String> {
+    let line = repair_command_line(&id).ok_or("unknown repair")?;
+    crate::util::bg(move || {
+        let mut cmd = std::process::Command::new("cmd.exe");
+        cmd.args(["/k", line]);
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            cmd.creation_flags(0x0000_0010); // CREATE_NEW_CONSOLE
         }
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-
-        // SFC/DISM print progress with carriage returns; split the byte
-        // stream on both \r and \n so each update becomes one line.
-        let mut stdout = child.stdout.take().ok_or("no stdout")?;
-        let app2 = app.clone();
-        let id2 = id.clone();
-        let reader = std::thread::spawn(move || {
-            let mut buf = [0u8; 4096];
-            let mut pending: Vec<u8> = Vec::new();
-            loop {
-                match stdout.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        pending.extend_from_slice(&buf[..n]);
-                        while let Some(pos) =
-                            pending.iter().position(|b| *b == b'\n' || *b == b'\r')
-                        {
-                            let line: Vec<u8> = pending.drain(..=pos).collect();
-                            let text = String::from_utf8_lossy(&line).trim().to_string();
-                            if !text.is_empty() {
-                                emit(&app2, &id2, &text, false, false);
-                            }
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-            let text = String::from_utf8_lossy(&pending).trim().to_string();
-            if !text.is_empty() {
-                emit(&app2, &id2, &text, false, false);
-            }
-        });
-
-        let status = child.wait().map_err(|e| e.to_string())?;
-        let _ = reader.join();
-        let ok = status.success();
-        emit(
-            &app,
-            &id,
-            if ok { "Done." } else { "Finished with errors — see the output above." },
-            true,
-            ok,
-        );
-        Ok(ok)
+        cmd.spawn().map_err(|e| e.to_string())?;
+        Ok(true)
     })
-    .await;
-    REPAIR_RUNNING.store(false, Ordering::SeqCst);
-    result
+    .await
 }
 
-/// The runtime installs, allow-listed by id -> winget package id.
-fn runtime_package(id: &str) -> Option<&'static str> {
+/// The runtime installers, allow-listed by id: (official URL, file name).
+/// aka.ms links always serve the latest build from Microsoft.
+fn runtime_installer(id: &str) -> Option<(&'static str, &'static str)> {
     match id {
-        "vcredist_x64" => Some("Microsoft.VCRedist.2015+.x64"),
-        "vcredist_x86" => Some("Microsoft.VCRedist.2015+.x86"),
-        "dotnet8" => Some("Microsoft.DotNet.DesktopRuntime.8"),
-        "directx" => Some("Microsoft.DirectX"),
+        "vcredist_x64" => Some((
+            "https://aka.ms/vs/17/release/vc_redist.x64.exe",
+            "VC_redist.x64.exe",
+        )),
+        "vcredist_x86" => Some((
+            "https://aka.ms/vs/17/release/vc_redist.x86.exe",
+            "VC_redist.x86.exe",
+        )),
+        "dotnet8" => Some((
+            "https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe",
+            "windowsdesktop-runtime-win-x64.exe",
+        )),
+        "directx" => Some((
+            "https://download.microsoft.com/download/1/7/1/1718CCC4-6315-4D8E-9543-8E28A4E18C4C/dxwebsetup.exe",
+            "dxwebsetup.exe",
+        )),
         _ => None,
     }
 }
 
-/// Install one runtime via winget (silent, agreements accepted).
+/// Download a runtime installer from Microsoft (latest version), then
+/// open the setup so the user installs it themselves.
 #[tauri::command]
-pub async fn runtime_install(id: String) -> Result<String, String> {
-    let package = runtime_package(&id).ok_or("unknown runtime")?;
-    bg(move || {
-        run(
-            "winget",
-            &[
-                "install",
-                "--id",
-                package,
-                "-e",
-                "--silent",
-                "--accept-package-agreements",
-                "--accept-source-agreements",
-            ],
-        )
-    })
-    .await
+pub async fn runtime_install(app: AppHandle, id: String) -> Result<String, String> {
+    let (url, file_name) = runtime_installer(&id).ok_or("unknown runtime")?;
+    if RUNTIME_BUSY.swap(true, Ordering::SeqCst) {
+        return Err("a runtime download is already running".into());
+    }
+    let result = download_and_open(&app, &id, url, file_name).await;
+    RUNTIME_BUSY.store(false, Ordering::SeqCst);
+    result
+}
+
+async fn download_and_open(
+    app: &AppHandle,
+    id: &str,
+    url: &str,
+    file_name: &str,
+) -> Result<String, String> {
+    let dir = crate::util::default_download_dir().join("NEXORA X Runtimes");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let dest = dir.join(file_name);
+
+    emit(app, id, &format!("Downloading {file_name} from Microsoft…"), false, false);
+    let client = crate::util::http_client()?;
+    let mut resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("download failed: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("download failed: HTTP {}", resp.status()));
+    }
+    let total = resp.content_length().unwrap_or(0);
+    let mut file = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
+    let mut downloaded: u64 = 0;
+    let mut last_pct = 0u64;
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        downloaded += chunk.len() as u64;
+        if total > 0 {
+            let pct = downloaded * 100 / total;
+            if pct >= last_pct + 10 {
+                last_pct = pct;
+                emit(
+                    app,
+                    id,
+                    &format!(
+                        "Downloading {file_name}… {pct}% ({:.1} MB)",
+                        downloaded as f64 / 1_048_576.0
+                    ),
+                    false,
+                    false,
+                );
+            }
+        }
+    }
+    drop(file);
+
+    emit(
+        app,
+        id,
+        &format!("Downloaded to {}. Opening the setup — finish the install there.", dest.display()),
+        true,
+        true,
+    );
+    // Open the setup visibly; the user clicks through it themselves.
+    std::process::Command::new(&dest)
+        .spawn()
+        .map_err(|e| format!("downloaded, but could not open the setup: {e}"))?;
+    Ok(dest.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -155,19 +169,22 @@ mod tests {
 
     #[test]
     fn repair_ids_are_allow_listed() {
-        for id in ["sfc", "dism_check", "dism_scan", "dism_restore"] {
-            assert!(repair_command(id).is_some(), "{id}");
-        }
-        assert!(repair_command("format_c").is_none());
-        assert!(repair_command("").is_none());
+        assert_eq!(repair_command_line("sfc"), Some("sfc /scannow"));
+        assert_eq!(
+            repair_command_line("dism_restore"),
+            Some("DISM /Online /Cleanup-Image /RestoreHealth")
+        );
+        assert!(repair_command_line("format_c").is_none());
+        assert!(repair_command_line("").is_none());
     }
 
     #[test]
     fn runtime_ids_are_allow_listed() {
-        assert_eq!(runtime_package("vcredist_x64"), Some("Microsoft.VCRedist.2015+.x64"));
-        assert_eq!(runtime_package("vcredist_x86"), Some("Microsoft.VCRedist.2015+.x86"));
-        assert_eq!(runtime_package("dotnet8"), Some("Microsoft.DotNet.DesktopRuntime.8"));
-        assert_eq!(runtime_package("directx"), Some("Microsoft.DirectX"));
-        assert!(runtime_package("chrome").is_none());
+        for id in ["vcredist_x64", "vcredist_x86", "dotnet8", "directx"] {
+            let (url, file) = runtime_installer(id).unwrap();
+            assert!(url.starts_with("https://"), "{id} url");
+            assert!(file.ends_with(".exe"), "{id} file");
+        }
+        assert!(runtime_installer("chrome").is_none());
     }
 }
