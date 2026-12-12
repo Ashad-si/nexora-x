@@ -156,7 +156,7 @@ pub async fn steam_account_library(
     // the Steam login page, which reqwest would otherwise follow and return
     // as a 200 login page. A 302 here means "not public".
     let client = reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.6.0 (https://github.com/Ashad-si/nexora-x)")
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|e| e.to_string())?;

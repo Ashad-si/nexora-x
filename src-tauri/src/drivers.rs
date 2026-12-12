@@ -16,15 +16,17 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_dialog::DialogExt;
 
 const NVIDIA_LOOKUP: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx";
 const NVIDIA_FIND: &str = "https://www.nvidia.com/Download/processFind.aspx";
 
 fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.6.0 (https://github.com/Ashad-si/nexora-x)")
         .build()
         .map_err(|e| e.to_string())
 }
@@ -293,35 +295,119 @@ struct DriverProgress {
     done: bool,
 }
 
-#[tauri::command]
-pub async fn download_driver(app: AppHandle, url: String, filename: String) -> Result<String, String> {
-    let is_nvidia = url.starts_with("https://us.download.nvidia.com/");
+/// Result of a driver download (fresh or resumed): the file path, whether
+/// the download stopped early because the user paused it, and how much
+/// arrived. The frontend installs only when `paused` is false.
+#[derive(Clone, Serialize)]
+pub struct DriverDlResult {
+    pub path: String,
+    pub paused: bool,
+    pub downloaded: u64,
+    pub total: u64,
+}
+
+/// The one driver download in flight (or paused): what is being fetched,
+/// where the file lives, and how far it got. The pause flag is read by the
+/// stream loop; resume re-issues the request with HTTP Range.
+struct DriverDlState {
+    url: String,
+    dest: PathBuf,
+    downloaded: u64,
+    total: u64,
+    paused: bool,
+}
+
+static DRIVER_DL: LazyLock<Mutex<DriverDlState>> = LazyLock::new(|| {
+    Mutex::new(DriverDlState {
+        url: String::new(),
+        dest: PathBuf::new(),
+        downloaded: 0,
+        total: 0,
+        paused: false,
+    })
+});
+
+/// Resolve the driver download folder: the user's picked folder, or the
+/// app's temp folder. Rejects relative paths — the installer must only
+/// ever run files from a known absolute location.
+fn driver_dest_dir(dest_dir: Option<String>) -> Result<PathBuf, String> {
+    match dest_dir {
+        Some(d) if !d.trim().is_empty() => {
+            let p = PathBuf::from(&d);
+            if !p.is_absolute() {
+                return Err("download folder must be an absolute path".into());
+            }
+            Ok(p)
+        }
+        _ => Ok(std::env::temp_dir().join("nexora-drivers")),
+    }
+}
+
+/// Stream `url` into `path`, starting at byte `start` (0 = fresh download,
+/// truncate; >0 = resume, append — the server must answer 206, otherwise
+/// the download restarts from 0). Stops early and returns `paused: true`
+/// when `pause_driver_download` sets the flag. Progress on
+/// `driver-progress`.
+async fn stream_driver(
+    app: &AppHandle,
+    url: &str,
+    path: &Path,
+    start: u64,
+) -> Result<DriverDlResult, String> {
     let is_amd = url.starts_with("https://drivers.amd.com/drivers/");
-    if !is_nvidia && !is_amd {
-        return Err("unsupported driver download URL".into());
-    }
-    let safe = crate::util::safe_name(&filename);
-    if safe.is_empty() || !safe.ends_with(".exe") {
-        return Err("bad driver filename".into());
-    }
-    let dir = std::env::temp_dir().join("nexora-drivers");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(&safe);
     let client = http_client()?;
-    let mut req = client.get(&url);
+    let mut req = client.get(url);
+    if start > 0 {
+        req = req.header("Range", format!("bytes={start}-"));
+    }
     if is_amd {
         // AMD rejects direct downloads without an amd.com referrer.
         req = req.header("Referer", "https://www.amd.com/en/support/downloads/drivers.html");
     }
     let mut resp = req.send().await.map_err(|e| e.to_string())?;
-    let total = resp.content_length().unwrap_or(0);
-    let mut file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
-    let mut got: u64 = 0;
+    if start > 0 && !resp.status().is_success() {
+        return Err(format!("resume failed: HTTP {}", resp.status()));
+    }
+    let mut from = start;
+    if start > 0 && resp.status().as_u16() != 206 {
+        // Server ignored Range and sent the whole file again: restart.
+        from = 0;
+    }
+    let total = resp.content_length().map(|l| l + from).unwrap_or(from);
+    let mut file = if from > 0 {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(path)
+            .map_err(|e| e.to_string())?
+    } else {
+        std::fs::File::create(path).map_err(|e| e.to_string())?
+    };
+    let mut got = from;
     let mut last_emit = Instant::now();
     use std::io::Write;
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if DRIVER_DL.lock().map(|s| s.paused).unwrap_or(false) {
+            let _ = app.emit(
+                "driver-progress",
+                DriverProgress {
+                    got,
+                    total,
+                    done: false,
+                },
+            );
+            return Ok(DriverDlResult {
+                path: path.to_string_lossy().to_string(),
+                paused: true,
+                downloaded: got,
+                total,
+            });
+        }
         file.write_all(&chunk).map_err(|e| e.to_string())?;
         got += chunk.len() as u64;
+        if let Ok(mut s) = DRIVER_DL.lock() {
+            s.downloaded = got;
+            s.total = total;
+        }
         if last_emit.elapsed() >= Duration::from_millis(500) {
             last_emit = Instant::now();
             let _ = app.emit(
@@ -342,7 +428,96 @@ pub async fn download_driver(app: AppHandle, url: String, filename: String) -> R
             done: true,
         },
     );
-    Ok(path.to_string_lossy().to_string())
+    Ok(DriverDlResult {
+        path: path.to_string_lossy().to_string(),
+        paused: false,
+        downloaded: got,
+        total,
+    })
+}
+
+#[tauri::command]
+pub async fn download_driver(
+    app: AppHandle,
+    url: String,
+    filename: String,
+    dest_dir: Option<String>,
+) -> Result<DriverDlResult, String> {
+    let is_nvidia = url.starts_with("https://us.download.nvidia.com/");
+    let is_amd = url.starts_with("https://drivers.amd.com/drivers/");
+    if !is_nvidia && !is_amd {
+        return Err("unsupported driver download URL".into());
+    }
+    let safe = crate::util::safe_name(&filename);
+    if safe.is_empty() || !safe.ends_with(".exe") {
+        return Err("bad driver filename".into());
+    }
+    // The user can pick the download folder (Browse…); otherwise the
+    // app's temp folder, as before.
+    let dir = driver_dest_dir(dest_dir)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(&safe);
+    if let Ok(mut s) = DRIVER_DL.lock() {
+        *s = DriverDlState {
+            url: url.clone(),
+            dest: path.clone(),
+            downloaded: 0,
+            total: 0,
+            paused: false,
+        };
+    }
+    stream_driver(&app, &url, &path, 0).await
+}
+
+/// Pause the driver download in progress: the stream loop stops at the
+/// next chunk and the partial file + byte count are kept for resume.
+#[tauri::command]
+pub fn pause_driver_download() -> Result<(), String> {
+    if let Ok(mut s) = DRIVER_DL.lock() {
+        s.paused = true;
+    }
+    Ok(())
+}
+
+/// Resume a paused driver download with HTTP Range, appending to the
+/// partial file. If the server ignores Range, the download restarts.
+#[tauri::command]
+pub async fn resume_driver_download(app: AppHandle) -> Result<DriverDlResult, String> {
+    let (url, dest, downloaded, total) = {
+        let s = DRIVER_DL.lock().map_err(|e| e.to_string())?;
+        (s.url.clone(), s.dest.clone(), s.downloaded, s.total)
+    };
+    if url.is_empty() || !dest.is_file() {
+        return Err("no paused driver download to resume".into());
+    }
+    if total > 0 && downloaded >= total {
+        return Ok(DriverDlResult {
+            path: dest.to_string_lossy().to_string(),
+            paused: false,
+            downloaded,
+            total,
+        });
+    }
+    if let Ok(mut s) = DRIVER_DL.lock() {
+        s.paused = false;
+    }
+    stream_driver(&app, &url, &dest, downloaded).await
+}
+
+/// Let the user pick the folder a driver downloads to (any drive).
+/// Returns null when the picker is cancelled.
+#[tauri::command]
+pub async fn pick_driver_folder(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = crate::util::bg(move || {
+        Ok(app
+            .dialog()
+            .file()
+            .set_title("Choose driver download folder")
+            .blocking_pick_folder()
+            .and_then(|p| p.as_path().map(|p| p.to_path_buf())))
+    })
+    .await?;
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
 }
 
 /// Run a command, waiting at most `secs` seconds; kill it on timeout.
@@ -408,10 +583,17 @@ fn install_driver_blocking(path: &Path, vendor: &str) -> Result<String, String> 
 
 #[tauri::command]
 pub async fn install_driver(path: String, vendor: String) -> Result<String, String> {
-    // Only ever run a file the app itself downloaded into its own dir.
+    // Only ever run a file the app itself downloaded: either inside its
+    // temp folder, or the exact path of the current (possibly paused)
+    // driver download, which may live in a user-picked folder.
     let dir = std::env::temp_dir().join("nexora-drivers");
     let p = PathBuf::from(&path);
-    if !p.starts_with(&dir) || !p.is_file() {
+    let in_own_dir = p.starts_with(&dir);
+    let is_current_dl = DRIVER_DL
+        .lock()
+        .map(|s| !s.dest.as_os_str().is_empty() && p == s.dest)
+        .unwrap_or(false);
+    if (!in_own_dir && !is_current_dl) || !p.is_file() {
         return Err("driver file not found".into());
     }
     crate::util::bg(move || install_driver_blocking(&p, &vendor)).await
@@ -459,5 +641,25 @@ mod tests {
         assert_eq!(nvidia_psid("GeForce RTX 50 Series", true), Some("133"));
         assert_eq!(nvidia_psid("GeForce RTX 40 Series", false), Some("127"));
         assert_eq!(nvidia_psid("Nope", false), None);
+    }
+
+    #[test]
+    fn driver_dest_dir_defaults_and_rejects_relative() {
+        // No pick -> the app's temp folder.
+        assert_eq!(
+            driver_dest_dir(None).unwrap(),
+            std::env::temp_dir().join("nexora-drivers")
+        );
+        assert_eq!(
+            driver_dest_dir(Some("".into())).unwrap(),
+            std::env::temp_dir().join("nexora-drivers")
+        );
+        // An absolute folder is used as-is.
+        assert_eq!(
+            driver_dest_dir(Some("/tmp/nexora-drivers".into())).unwrap(),
+            PathBuf::from("/tmp/nexora-drivers")
+        );
+        // A relative path must never become an install source.
+        assert!(driver_dest_dir(Some("downloads".into())).is_err());
     }
 }

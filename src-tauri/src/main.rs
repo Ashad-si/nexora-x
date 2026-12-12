@@ -18,6 +18,7 @@ mod launchers;
 mod network;
 mod optimizer;
 mod playtime;
+mod scan;
 mod speedtest;
 mod stats;
 mod steam;
@@ -95,8 +96,14 @@ fn main() {
             drivers::nvidia_driver,
             drivers::amd_driver,
             drivers::download_driver,
+            drivers::pause_driver_download,
+            drivers::resume_driver_download,
+            drivers::pick_driver_folder,
             drivers::install_driver,
             installer::open_url,
+            // drive scan (the main way games get into the library)
+            scan::list_drives,
+            scan::scan_drives,
             // launchers / library
             launchers::detect_launchers,
             launchers::scan_steam,

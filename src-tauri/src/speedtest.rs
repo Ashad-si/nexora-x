@@ -6,12 +6,17 @@
 //! for a fixed time window and the throughput is bytes / elapsed.
 //! Progress is emitted on the `speed-progress` event so the UI can show
 //! live numbers; the command resolves with the final result.
+//!
+//! NOTE: the download phase requests 25 MB at a time, not one 100 MB
+//! file — Cloudflare refuses `__down?bytes=100000000` with HTTP 403 for
+//! any user-agent (verified 2026-12-11), while 5/10/25/50 MB all return
+//! 200. The phase loops 25 MB requests until its 6 seconds are up.
 
 use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-const DOWN_URL: &str = "https://speed.cloudflare.com/__down?bytes=100000000";
+const DOWN_URL: &str = "https://speed.cloudflare.com/__down?bytes=25000000";
 const UP_URL: &str = "https://speed.cloudflare.com/__up";
 const PHASE_SECS: u64 = 6;
 const UP_CHUNK: usize = 5 * 1024 * 1024;
@@ -48,7 +53,7 @@ fn emit(app: &AppHandle, phase: &str, value: f64, done: bool) {
 
 fn speed_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.5.0 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.6.0 (https://github.com/Ashad-si/nexora-x)")
         .build()
         .map_err(|e| e.to_string())
 }
@@ -88,38 +93,60 @@ async fn ping_phase() -> (f64, f64) {
 }
 
 async fn download_phase(client: &reqwest::Client, app: &AppHandle) -> Result<f64, String> {
-    let mut resp = client
-        .get(DOWN_URL)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| format!("download request failed: {e}"))?;
+    // Repeated 25 MB requests fill the 6-second window (see the module
+    // docs: one 100 MB request is refused with 403). A request that fails
+    // after data arrived just ends the phase with what we have; only a
+    // failure before any data arrived is an error.
     let start = Instant::now();
     let deadline = start + Duration::from_secs(PHASE_SECS);
     let mut bytes: u64 = 0;
     let mut last_emit = Instant::now();
     while Instant::now() < deadline {
-        match tokio::time::timeout(Duration::from_millis(500), resp.chunk()).await {
-            Ok(Ok(Some(chunk))) => {
-                bytes += chunk.len() as u64;
-                if last_emit.elapsed() >= Duration::from_millis(500) {
-                    last_emit = Instant::now();
-                    emit(app, "download", mbps(bytes, start), false);
+        let mut resp = match client.get(DOWN_URL).send().await {
+            Ok(r) => match r.error_for_status() {
+                Ok(r) => r,
+                Err(e) => {
+                    if bytes == 0 {
+                        return Err(format!("download request failed: {e}"));
+                    }
+                    break;
                 }
-            }
-            Ok(Ok(None)) => break,
-            Ok(Err(e)) => return Err(e.to_string()),
-            // A stall after data started flowing just ends the phase; a
-            // stall before a single byte arrived is a failure, not 0 Mbps.
-            Err(_) => {
+            },
+            Err(e) => {
                 if bytes == 0 {
-                    return Err(
-                        "download timed out before any data arrived — check your connection and try again"
-                            .into(),
-                    );
+                    return Err(e.to_string());
                 }
                 break;
+            }
+        };
+        loop {
+            if Instant::now() >= deadline {
+                break;
+            }
+            match tokio::time::timeout(Duration::from_millis(500), resp.chunk()).await {
+                Ok(Ok(Some(chunk))) => {
+                    bytes += chunk.len() as u64;
+                    if last_emit.elapsed() >= Duration::from_millis(500) {
+                        last_emit = Instant::now();
+                        emit(app, "download", mbps(bytes, start), false);
+                    }
+                }
+                // This 25 MB file finished: request another one.
+                Ok(Ok(None)) => break,
+                // A broken stream just ends this file; the outer loop
+                // retries with a fresh request while time remains.
+                Ok(Err(_)) => break,
+                // A stall after data started flowing just ends this file;
+                // a stall before a single byte arrived is a failure, not 0 Mbps.
+                Err(_) => {
+                    if bytes == 0 {
+                        return Err(
+                            "download timed out before any data arrived — check your connection and try again"
+                                .into(),
+                        );
+                    }
+                    break;
+                }
             }
         }
     }
@@ -179,5 +206,13 @@ mod tests {
         let start = Instant::now() - Duration::from_secs(8);
         // 10 MB in 8 s = 10 Mbps.
         assert!((mbps(10_000_000, start) - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn download_chunk_is_within_cloudflare_limit() {
+        // Cloudflare refuses __down?bytes=100000000 with 403 (verified
+        // 2026-12-11); 25 MB returns 200. Pin the chunk size so a future
+        // "bigger is faster" change cannot reintroduce the 403.
+        assert!(DOWN_URL.ends_with("bytes=25000000"));
     }
 }
