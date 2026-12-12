@@ -18,6 +18,7 @@ mod launchers;
 mod network;
 mod optimizer;
 mod playtime;
+mod recognize;
 mod scan;
 mod speedtest;
 mod stats;
@@ -104,6 +105,9 @@ fn main() {
             // drive scan (the main way games get into the library)
             scan::list_drives,
             scan::scan_drives,
+            // add a game by picking its folder
+            recognize::pick_game_folder,
+            recognize::recognize_game,
             // launchers / library
             launchers::detect_launchers,
             launchers::scan_steam,
