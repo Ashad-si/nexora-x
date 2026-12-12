@@ -11,8 +11,10 @@
 //! opened visibly for the user to click through.
 
 use crate::util::{bg, ps, run};
-use serde::Deserialize;
-use tauri::AppHandle;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::sync::{LazyLock, Mutex};
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 /// Validate a winget package id.
@@ -96,33 +98,141 @@ pub async fn apps_installed(checks: Vec<AppCheck>) -> Result<Vec<bool>, String> 
     .await
 }
 
-/// Download an app's official setup into `folder` (winget download —
-/// always the vendor's latest), then open the setup for the user to
-/// install manually. Returns the setup file name.
+/// Progress for App Installer downloads, on the `app-progress` event.
+/// winget does not report a percentage, so the bar is driven by the
+/// downloaded MB (the setup file growing in the folder) + live Mbps.
+#[derive(Clone, Serialize)]
+struct AppProgress {
+    id: String,
+    mb: f64,
+    mbps: f64,
+    done: bool,
+    ok: bool,
+    cancelled: bool,
+}
+
+/// Package ids whose download the user cancelled.
+static APP_CANCELS: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+fn app_cancelled(id: &str) -> bool {
+    APP_CANCELS.lock().map(|c| c.contains(id)).unwrap_or(false)
+}
+
+fn emit_app(app: &AppHandle, id: &str, mb: f64, mbps: f64, done: bool, ok: bool, cancelled: bool) {
+    let _ = app.emit(
+        "app-progress",
+        AppProgress {
+            id: id.to_string(),
+            mb,
+            mbps,
+            done,
+            ok,
+            cancelled,
+        },
+    );
+}
+
+/// Cancel an App Installer download in progress.
 #[tauri::command]
-pub async fn download_app(id: String, folder: String) -> Result<String, String> {
+pub fn cancel_app_download(id: String) {
+    if let Ok(mut c) = APP_CANCELS.lock() {
+        c.insert(id);
+    }
+}
+
+/// Total bytes of files in `dir` that were not there in `before`.
+fn new_files_bytes(dir: &std::path::Path, before: &HashSet<std::path::PathBuf>) -> u64 {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| !before.contains(p))
+                .filter_map(|p| std::fs::metadata(p).ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// Download an app's official setup into `folder` (winget download —
+/// always the vendor's latest), with a live progress bar and Cancel,
+/// then open the setup for the user to install manually. Returns the
+/// setup file name.
+#[tauri::command]
+pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<String, String> {
     if !valid_id(&id) {
         return Err("invalid package id".into());
     }
+    if let Ok(mut c) = APP_CANCELS.lock() {
+        c.remove(&id);
+    }
+    let app2 = app.clone();
+    let id2 = id.clone();
     bg(move || {
         let dir = std::path::PathBuf::from(&folder);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let before: std::collections::HashSet<_> = std::fs::read_dir(&dir)
+        let before: HashSet<_> = std::fs::read_dir(&dir)
             .map(|rd| rd.flatten().map(|e| e.path()).collect())
             .unwrap_or_default();
-        run(
-            "winget",
-            &[
-                "download",
-                "--id",
-                id.as_str(),
-                "-e",
-                "--download-directory",
-                folder.as_str(),
-                "--accept-package-agreements",
-                "--accept-source-agreements",
-            ],
-        )?;
+        let mut cmd = std::process::Command::new("winget");
+        cmd.args([
+            "download",
+            "--id",
+            id2.as_str(),
+            "-e",
+            "--download-directory",
+            folder.as_str(),
+            "--accept-package-agreements",
+            "--accept-source-agreements",
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+        let started = std::time::Instant::now();
+        let status = loop {
+            if app_cancelled(&id2) {
+                let _ = child.kill();
+                let _ = child.wait();
+                // Remove the partial setup so a retry starts clean.
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for e in rd.flatten() {
+                        let p = e.path();
+                        if !before.contains(&p) {
+                            let _ = std::fs::remove_file(&p);
+                        }
+                    }
+                }
+                emit_app(&app2, &id2, 0.0, 0.0, true, false, true);
+                return Err("cancelled".into());
+            }
+            match child.try_wait().map_err(|e| e.to_string())? {
+                Some(status) => break status,
+                None => {
+                    let bytes = new_files_bytes(&dir, &before);
+                    let secs = started.elapsed().as_secs_f64().max(0.001);
+                    emit_app(
+                        &app2,
+                        &id2,
+                        bytes as f64 / 1_048_576.0,
+                        bytes as f64 * 8.0 / secs / 1_000_000.0,
+                        false,
+                        false,
+                        false,
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                }
+            }
+        };
+        if !status.success() {
+            emit_app(&app2, &id2, 0.0, 0.0, true, false, false);
+            return Err(format!("winget download failed (exit {})", status.code().unwrap_or(-1)));
+        }
         // The setup is the newest .exe/.msi that appeared (winget also
         // drops a .yaml manifest beside it — not an installer).
         let mut setups: Vec<_> = std::fs::read_dir(&dir)
@@ -150,6 +260,17 @@ pub async fn download_app(id: String, folder: String) -> Result<String, String> 
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let bytes = std::fs::metadata(&setup).map(|m| m.len()).unwrap_or(0);
+        let secs = started.elapsed().as_secs_f64().max(0.001);
+        emit_app(
+            &app2,
+            &id2,
+            bytes as f64 / 1_048_576.0,
+            bytes as f64 * 8.0 / secs / 1_000_000.0,
+            true,
+            true,
+            false,
+        );
         // Open the setup visibly; the user installs it themselves.
         std::process::Command::new(&setup)
             .spawn()
@@ -160,14 +281,19 @@ pub async fn download_app(id: String, folder: String) -> Result<String, String> 
 }
 
 /// Hard Disk Sentinel has no winget package; its official setup ships as
-/// a zip from harddisksentinel.com. Download it, extract, open the setup.
+/// a zip from harddisksentinel.com. Download it (progress + Cancel like
+/// every app), extract, open the setup.
 #[tauri::command]
-pub async fn download_hdsentinel(folder: String) -> Result<String, String> {
+pub async fn download_hdsentinel(app: AppHandle, folder: String) -> Result<String, String> {
+    let id = "hdsentinel";
+    if let Ok(mut c) = APP_CANCELS.lock() {
+        c.remove(id);
+    }
     let dir = std::path::PathBuf::from(&folder);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let zip_path = dir.join("hdsentinel_setup.zip");
     let client = crate::util::http_client()?;
-    let resp = client
+    let mut resp = client
         .get("https://www.harddisksentinel.com/hdsentinel_setup.zip")
         .send()
         .await
@@ -175,8 +301,45 @@ pub async fn download_hdsentinel(folder: String) -> Result<String, String> {
     if !resp.status().is_success() {
         return Err(format!("download failed: HTTP {}", resp.status()));
     }
-    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
-    std::fs::write(&zip_path, &bytes).map_err(|e| e.to_string())?;
+    use std::io::Write;
+    let mut file = std::fs::File::create(&zip_path).map_err(|e| e.to_string())?;
+    let mut downloaded: u64 = 0;
+    let started = std::time::Instant::now();
+    let mut last_emit = std::time::Instant::now();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if app_cancelled(id) {
+            drop(file);
+            let _ = std::fs::remove_file(&zip_path);
+            emit_app(&app, id, 0.0, 0.0, true, false, true);
+            return Err("cancelled".into());
+        }
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        downloaded += chunk.len() as u64;
+        if last_emit.elapsed() >= std::time::Duration::from_millis(250) {
+            last_emit = std::time::Instant::now();
+            let secs = started.elapsed().as_secs_f64().max(0.001);
+            emit_app(
+                &app,
+                id,
+                downloaded as f64 / 1_048_576.0,
+                downloaded as f64 * 8.0 / secs / 1_000_000.0,
+                false,
+                false,
+                false,
+            );
+        }
+    }
+    drop(file);
+    let secs = started.elapsed().as_secs_f64().max(0.001);
+    emit_app(
+        &app,
+        id,
+        downloaded as f64 / 1_048_576.0,
+        downloaded as f64 * 8.0 / secs / 1_000_000.0,
+        true,
+        true,
+        false,
+    );
     bg(move || {
         let extract = dir.join("hdsentinel_setup");
         let _ = std::fs::remove_dir_all(&extract);

@@ -60,12 +60,14 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             // stats / network
             stats::get_stats,
+            stats::get_specs,
             stats::ping_ms,
             speedtest::speed_test,
             network::set_dns,
             // optimizer / tune-up / tweaks / debloat / repair
             optimizer::run_tweak,
             optimizer::background_apps,
+            optimizer::set_background_app,
             tuneup::scan_junk,
             tuneup::clean_temp,
             tuneup::get_startup,
@@ -77,11 +79,14 @@ fn main() {
             debloat::create_restore_point,
             debloat::remove_appx,
             repair::repair_run,
-            repair::runtime_install,
+            repair::runtime_download,
+            repair::runtime_cancel,
+            repair::runtime_open_setup,
             // installer / drivers
             installer::apps_installed,
             installer::download_app,
             installer::download_hdsentinel,
+            installer::cancel_app_download,
             installer::pick_app_folder,
             installer::winget_uninstall,
             installer::detect_gpu,
@@ -91,6 +96,7 @@ fn main() {
             drivers::amd_driver,
             drivers::download_driver,
             drivers::pause_driver_download,
+            drivers::cancel_driver_download,
             drivers::resume_driver_download,
             drivers::pick_driver_folder,
             drivers::install_driver,

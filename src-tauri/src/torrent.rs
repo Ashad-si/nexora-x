@@ -88,6 +88,23 @@ impl LibrqbitEngine {
         opts.persistence = Some(librqbit::SessionPersistenceConfig::Json {
             folder: Some(session_dir.clone()),
         });
+        // Fallback public trackers: many magnets copied from websites
+        // carry no tracker list, and DHT alone can take minutes to find
+        // peers. These well-known trackers make magnets catch fast.
+        for t in [
+            "udp://tracker.opentrackr.org:1337/announce",
+            "udp://open.stealth.si:80/announce",
+            "udp://tracker.torrent.eu.org:451/announce",
+            "udp://tracker.bittor.pw:1337/announce",
+            "udp://public.popcorn-tracker.org:6969/announce",
+            "udp://tracker.dler.org:6969/announce",
+            "udp://exodus.desync.com:6969/announce",
+            "udp://open.demonii.com:1337/announce",
+        ] {
+            if let Ok(u) = t.parse() {
+                opts.trackers.insert(u);
+            }
+        }
         let session = librqbit::Session::new_with_opts(session_dir, opts)
             .await
             .map_err(|e| e.to_string())?;
@@ -99,7 +116,7 @@ impl LibrqbitEngine {
 
     /// Shared add path: hand the torrent to the session, register the
     /// handle in the record map, and return its id.
-    fn add(&self, name: &str, add: librqbit::AddTorrent<'_>, dest: &Path) -> Result<String, String> {
+    async fn add(&self, name: &str, add: librqbit::AddTorrent<'_>, dest: &Path) -> Result<String, String> {
         let _ = std::fs::create_dir_all(dest);
         // `overwrite` must be on so an interrupted download can resume and
         // seed over the files already on disk.
@@ -108,8 +125,10 @@ impl LibrqbitEngine {
             overwrite: true,
             ..Default::default()
         };
-        // add_torrent is async in librqbit; block on the Tauri async runtime.
-        let response = tauri::async_runtime::block_on(self.session.add_torrent(add, Some(options)))
+        let response = self
+            .session
+            .add_torrent(add, Some(options))
+            .await
             .map_err(|e| e.to_string())?;
         let handle = response
             .into_handle()
@@ -130,46 +149,55 @@ impl LibrqbitEngine {
     }
 
     /// Add a torrent from a magnet link.
-    pub fn add_torrent(&self, name: &str, magnet: &str, dest: &Path) -> Result<String, String> {
+    pub async fn add_torrent(&self, name: &str, magnet: &str, dest: &Path) -> Result<String, String> {
         // `AddTorrent::from_url` accepts magnet links (and bare info-hashes);
         // it validates the magnet and returns an error for a malformed one.
-        self.add(name, librqbit::AddTorrent::from_url(magnet), dest)
+        self.add(name, librqbit::AddTorrent::from_url(magnet), dest).await
     }
 
     /// Add a torrent from raw .torrent file bytes.
-    pub fn add_torrent_bytes(&self, name: &str, bytes: &[u8], dest: &Path) -> Result<String, String> {
-        self.add(name, librqbit::AddTorrent::from_bytes(bytes.to_vec()), dest)
+    pub async fn add_torrent_bytes(&self, name: &str, bytes: &[u8], dest: &Path) -> Result<String, String> {
+        self.add(name, librqbit::AddTorrent::from_bytes(bytes.to_vec()), dest).await
     }
 
-    pub fn pause(&self, id: &str) -> Result<(), String> {
-        let torrents = self.torrents.lock().unwrap();
-        let record = torrents
-            .get(id)
-            .ok_or_else(|| format!("download {id} not found"))?;
+    pub async fn pause(&self, id: &str) -> Result<(), String> {
+        let handle = {
+            let torrents = self.torrents.lock().unwrap();
+            torrents
+                .get(id)
+                .map(|r| r.handle.clone())
+                .ok_or_else(|| format!("download {id} not found"))?
+        };
         // Pause/resume live on the Session in librqbit 9 (the handle's own
         // pause is crate-private).
-        tauri::async_runtime::block_on(self.session.pause(&record.handle)).map_err(|e| e.to_string())
+        self.session.pause(&handle).await.map_err(|e| e.to_string())
     }
 
-    pub fn resume(&self, id: &str) -> Result<(), String> {
-        let torrents = self.torrents.lock().unwrap();
-        let record = torrents
-            .get(id)
-            .ok_or_else(|| format!("download {id} not found"))?;
-        tauri::async_runtime::block_on(self.session.unpause(&record.handle)).map_err(|e| e.to_string())
+    pub async fn resume(&self, id: &str) -> Result<(), String> {
+        let handle = {
+            let torrents = self.torrents.lock().unwrap();
+            torrents
+                .get(id)
+                .map(|r| r.handle.clone())
+                .ok_or_else(|| format!("download {id} not found"))?
+        };
+        self.session.unpause(&handle).await.map_err(|e| e.to_string())
     }
 
-    pub fn remove(&self, id: &str, delete_files: bool) -> Result<(), String> {
-        let mut torrents = self.torrents.lock().unwrap();
-        let record = torrents
-            .remove(id)
-            .ok_or_else(|| format!("download {id} not found"))?;
-        drop(torrents);
-        tauri::async_runtime::block_on(self.session.delete(
-            librqbit::api::TorrentIdOrHash::Id(record.handle.id()),
-            delete_files,
-        ))
-        .map_err(|e| e.to_string())?;
+    pub async fn remove(&self, id: &str, delete_files: bool) -> Result<(), String> {
+        let record = {
+            let mut torrents = self.torrents.lock().unwrap();
+            torrents
+                .remove(id)
+                .ok_or_else(|| format!("download {id} not found"))?
+        };
+        self.session
+            .delete(
+                librqbit::api::TorrentIdOrHash::Id(record.handle.id()),
+                delete_files,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
         if delete_files {
             let _ = std::fs::remove_dir_all(&record.dest);
         }
@@ -220,7 +248,8 @@ impl LibrqbitEngine {
             };
             out.push(DownloadProgress {
                 id: id.clone(),
-                name: record.name.clone(),
+                // Once metadata arrives the torrent knows its real name.
+                name: record.handle.name().unwrap_or_else(|| record.name.clone()),
                 dest: record.dest.to_string_lossy().into_owned(),
                 total_bytes: total,
                 downloaded_bytes: downloaded,
@@ -274,7 +303,8 @@ impl TorrentState {
                     for p in engine2.list_progress() {
                         let _ = app2.emit(
                             "dl-progress",
-                            json!({"id": p.id, "got": p.downloaded_bytes, "total": p.total_bytes, "bps": p.speed_bps}),
+                            json!({"id": p.id, "got": p.downloaded_bytes, "total": p.total_bytes, "bps": p.speed_bps,
+                                   "peers": p.peers, "status": p.status, "error": p.error, "name": p.name, "eta": p.eta_seconds}),
                         );
                     }
                 }

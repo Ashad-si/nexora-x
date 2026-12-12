@@ -293,6 +293,9 @@ struct DriverProgress {
     got: u64,
     total: u64,
     done: bool,
+    /// Live download speed in Mbps.
+    mbps: f64,
+    cancelled: bool,
 }
 
 /// Result of a driver download (fresh or resumed): the file path, whether
@@ -302,6 +305,7 @@ struct DriverProgress {
 pub struct DriverDlResult {
     pub path: String,
     pub paused: bool,
+    pub cancelled: bool,
     pub downloaded: u64,
     pub total: u64,
 }
@@ -315,6 +319,7 @@ struct DriverDlState {
     downloaded: u64,
     total: u64,
     paused: bool,
+    cancelled: bool,
 }
 
 static DRIVER_DL: LazyLock<Mutex<DriverDlState>> = LazyLock::new(|| {
@@ -324,6 +329,7 @@ static DRIVER_DL: LazyLock<Mutex<DriverDlState>> = LazyLock::new(|| {
         downloaded: 0,
         total: 0,
         paused: false,
+        cancelled: false,
     })
 });
 
@@ -383,9 +389,36 @@ async fn stream_driver(
         std::fs::File::create(path).map_err(|e| e.to_string())?
     };
     let mut got = from;
+    let started = Instant::now();
+    let start_got = got;
+    let mbps = |got: u64| {
+        let secs = started.elapsed().as_secs_f64().max(0.001);
+        (got - start_got) as f64 * 8.0 / secs / 1_000_000.0
+    };
     let mut last_emit = Instant::now();
     use std::io::Write;
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if DRIVER_DL.lock().map(|s| s.cancelled).unwrap_or(false) {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            let _ = app.emit(
+                "driver-progress",
+                DriverProgress {
+                    got: 0,
+                    total,
+                    done: true,
+                    mbps: 0.0,
+                    cancelled: true,
+                },
+            );
+            return Ok(DriverDlResult {
+                path: path.to_string_lossy().to_string(),
+                paused: false,
+                cancelled: true,
+                downloaded: 0,
+                total,
+            });
+        }
         if DRIVER_DL.lock().map(|s| s.paused).unwrap_or(false) {
             let _ = app.emit(
                 "driver-progress",
@@ -393,11 +426,14 @@ async fn stream_driver(
                     got,
                     total,
                     done: false,
+                    mbps: mbps(got),
+                    cancelled: false,
                 },
             );
             return Ok(DriverDlResult {
                 path: path.to_string_lossy().to_string(),
                 paused: true,
+                cancelled: false,
                 downloaded: got,
                 total,
             });
@@ -416,6 +452,8 @@ async fn stream_driver(
                     got,
                     total,
                     done: false,
+                    mbps: mbps(got),
+                    cancelled: false,
                 },
             );
         }
@@ -426,11 +464,14 @@ async fn stream_driver(
             got,
             total,
             done: true,
+            mbps: mbps(got),
+            cancelled: false,
         },
     );
     Ok(DriverDlResult {
         path: path.to_string_lossy().to_string(),
         paused: false,
+        cancelled: false,
         downloaded: got,
         total,
     })
@@ -464,6 +505,7 @@ pub async fn download_driver(
             downloaded: 0,
             total: 0,
             paused: false,
+            cancelled: false,
         };
     }
     stream_driver(&app, &url, &path, 0).await
@@ -475,6 +517,24 @@ pub async fn download_driver(
 pub fn pause_driver_download() -> Result<(), String> {
     if let Ok(mut s) = DRIVER_DL.lock() {
         s.paused = true;
+    }
+    Ok(())
+}
+
+/// Cancel the driver download: the stream loop stops at the next chunk
+/// and the partial file is deleted. Also clears a paused download.
+#[tauri::command]
+pub fn cancel_driver_download() -> Result<(), String> {
+    let dest = {
+        let mut s = DRIVER_DL.lock().map_err(|e| e.to_string())?;
+        s.cancelled = true;
+        s.paused = false;
+        s.dest.clone()
+    };
+    // If paused (no stream loop running), remove the partial now; if
+    // streaming, the loop removes it when it sees the flag.
+    if dest.is_file() {
+        let _ = std::fs::remove_file(&dest);
     }
     Ok(())
 }
@@ -494,12 +554,14 @@ pub async fn resume_driver_download(app: AppHandle) -> Result<DriverDlResult, St
         return Ok(DriverDlResult {
             path: dest.to_string_lossy().to_string(),
             paused: false,
+            cancelled: false,
             downloaded,
             total,
         });
     }
     if let Ok(mut s) = DRIVER_DL.lock() {
         s.paused = false;
+        s.cancelled = false;
     }
     stream_driver(&app, &url, &dest, downloaded).await
 }

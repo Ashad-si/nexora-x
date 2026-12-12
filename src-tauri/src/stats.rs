@@ -24,6 +24,9 @@ pub struct Sample {
     pub gpu: f32,
     #[serde(rename = "temp_c")]
     pub temp_c: Option<f32>,
+    /// CPU temperature in °C when the motherboard exposes a thermal
+    /// zone to Windows; absent otherwise (the UI shows "—").
+    pub cpu_temp_c: Option<f32>,
     pub ram_used_gb: f32,
     pub ram_total_gb: f32,
 }
@@ -73,6 +76,7 @@ pub fn spawn_sampler(shared: Arc<Mutex<Sample>>) {
                 if let Some(t) = gpu_temp_nvidia_smi() {
                     next.temp_c = Some(t);
                 }
+                next.cpu_temp_c = cpu_temp_c();
             }
             ticks += 1;
             *shared.lock().unwrap() = next;
@@ -347,5 +351,131 @@ mod tests {
         assert_eq!(rolling_mean(&mut h, 40.0, 2), 30.0);
         // Cap is 2: the 20 drops out, mean of 40 and 60.
         assert_eq!(rolling_mean(&mut h, 60.0, 2), 50.0);
+    }
+}
+
+/// CPU temperature from the ACPI thermal zone (root\wmi
+/// MSAcpi_ThermalZoneTemperature, tenths of Kelvin). Many boards expose
+/// it; some report a fixed placeholder or nothing — values outside a
+/// plausible 10–110 °C band are treated as absent rather than shown.
+fn cpu_temp_c() -> Option<f32> {
+    #[cfg(windows)]
+    {
+        let out = crate::util::ps(
+            "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -ExpandProperty CurrentTemperature | ConvertTo-Json -Compress",
+        )
+        .ok()?;
+        parse_thermal_zone(&out)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Thermal-zone JSON (a number, or an array of numbers) → hottest zone
+/// in °C, if it looks like a real reading.
+fn parse_thermal_zone(json: &str) -> Option<f32> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).ok()?;
+    let mut readings = Vec::new();
+    match &v {
+        serde_json::Value::Number(n) => readings.push(n.as_f64()?),
+        serde_json::Value::Array(a) => {
+            for n in a {
+                if let Some(x) = n.as_f64() {
+                    readings.push(x);
+                }
+            }
+        }
+        _ => return None,
+    }
+    readings
+        .iter()
+        .map(|tenths_k| (*tenths_k / 10.0 - 273.15) as f32)
+        .filter(|c| (10.0..=110.0).contains(c))
+        .fold(None, |acc: Option<f32>, c| Some(acc.map_or(c, |a| a.max(c))))
+}
+
+/// Detected hardware for the Dashboard: CPU model, RAM size + speed,
+/// GPU model. Generic WMI queries — works for every CPU/RAM/GPU.
+#[derive(Clone, Default, Serialize)]
+pub struct Specs {
+    pub cpu: String,
+    pub cpu_cores: u32,
+    pub cpu_threads: u32,
+    pub ram_gb: f32,
+    pub ram_mhz: u32,
+    pub ram_modules: u32,
+    pub gpu: String,
+}
+
+#[tauri::command]
+pub async fn get_specs() -> Result<Specs, String> {
+    crate::util::bg(detect_specs).await
+}
+
+fn detect_specs() -> Result<Specs, String> {
+    #[cfg(windows)]
+    {
+        let out = crate::util::ps(
+            "$cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 Name,NumberOfCores,NumberOfLogicalProcessors;              $mem = @(Get-CimInstance Win32_PhysicalMemory | Select-Object Capacity,Speed,ConfiguredClockSpeed);              $gpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual' } | Select-Object -First 1 Name;              [pscustomobject]@{ cpu = $cpu; mem = $mem; gpu = $gpu } | ConvertTo-Json -Compress -Depth 4",
+        )?;
+        parse_specs(&out).ok_or_else(|| "could not read hardware info".to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(Specs::default())
+    }
+}
+
+fn parse_specs(json: &str) -> Option<Specs> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).ok()?;
+    let cpu = &v["cpu"];
+    let mem = v["mem"].as_array().cloned().unwrap_or_default();
+    let mut ram_bytes: u64 = 0;
+    let mut ram_mhz: u32 = 0;
+    for m in &mem {
+        ram_bytes += m["Capacity"].as_u64().unwrap_or(0);
+        // ConfiguredClockSpeed is the speed actually running (XMP/EXPO
+        // applied); Speed is the module's rated speed. Prefer running.
+        let mhz = m["ConfiguredClockSpeed"]
+            .as_u64()
+            .filter(|x| *x > 0)
+            .or_else(|| m["Speed"].as_u64())
+            .unwrap_or(0) as u32;
+        ram_mhz = ram_mhz.max(mhz);
+    }
+    Some(Specs {
+        cpu: cpu["Name"].as_str().unwrap_or("").trim().to_string(),
+        cpu_cores: cpu["NumberOfCores"].as_u64().unwrap_or(0) as u32,
+        cpu_threads: cpu["NumberOfLogicalProcessors"].as_u64().unwrap_or(0) as u32,
+        ram_gb: ram_bytes as f32 / (1024.0 * 1024.0 * 1024.0),
+        ram_mhz,
+        ram_modules: mem.len() as u32,
+        gpu: v["gpu"]["Name"].as_str().unwrap_or("").trim().to_string(),
+    })
+}
+
+#[cfg(test)]
+mod specs_tests {
+    use super::*;
+
+    #[test]
+    fn thermal_zone_parsing() {
+        // 3132 tenths-K = 40.05 °C
+        assert!((parse_thermal_zone("3132").unwrap() - 40.05).abs() < 0.1);
+        assert!((parse_thermal_zone("[3132, 3232]").unwrap() - 50.05).abs() < 0.1);
+        assert_eq!(parse_thermal_zone("2732"), None); // 0 °C placeholder
+        assert_eq!(parse_thermal_zone("null"), None);
+    }
+
+    #[test]
+    fn specs_parsing() {
+        let json = r#"{"cpu":{"Name":"Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz","NumberOfCores":8,"NumberOfLogicalProcessors":8},"mem":[{"Capacity":8589934592,"Speed":3200,"ConfiguredClockSpeed":3200},{"Capacity":8589934592,"Speed":3200,"ConfiguredClockSpeed":3200}],"gpu":{"Name":"NVIDIA GeForce RTX 2070"}}"#;
+        let s = parse_specs(json).unwrap();
+        assert_eq!(s.cpu_cores, 8);
+        assert_eq!(s.ram_mhz, 3200);
+        assert!((s.ram_gb - 16.0).abs() < 0.01);
+        assert_eq!(s.gpu, "NVIDIA GeForce RTX 2070");
     }
 }

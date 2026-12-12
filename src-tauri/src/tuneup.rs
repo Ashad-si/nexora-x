@@ -52,9 +52,63 @@ fn temp_dirs() -> Vec<(String, PathBuf)> {
     v
 }
 
+/// Junk scan with live progress on the `junk-progress` event
+/// ({ bytes, files, done }): the UI bar fills as junk is found. The
+/// total is unknown until the walk ends, so progress is bytes found
+/// so far; the bar animates and the counter climbs.
 #[tauri::command]
-pub async fn scan_junk() -> Result<Vec<Junk>, String> {
-    bg(|| Ok(temp_dirs().into_iter().map(|(name, p)| Junk { name, bytes: dir_size(&p) }).collect())).await
+pub async fn scan_junk(app: tauri::AppHandle) -> Result<Vec<Junk>, String> {
+    use tauri::Emitter;
+    bg(move || {
+        let mut found: u64 = 0;
+        let mut files: u64 = 0;
+        let mut last_emit = std::time::Instant::now();
+        let mut out = Vec::new();
+        for (name, dir) in temp_dirs() {
+            let bytes = dir_size_progress(&dir, &mut found, &mut files, &mut last_emit, &app);
+            out.push(Junk { name, bytes });
+        }
+        let _ = app.emit(
+            "junk-progress",
+            serde_json::json!({"bytes": found, "files": files, "done": true}),
+        );
+        Ok(out)
+    })
+    .await
+}
+
+fn dir_size_progress(
+    p: &Path,
+    found: &mut u64,
+    files: &mut u64,
+    last_emit: &mut std::time::Instant,
+    app: &tauri::AppHandle,
+) -> u64 {
+    use tauri::Emitter;
+    let mut total = 0u64;
+    if let Ok(rd) = fs::read_dir(p) {
+        for e in rd.flatten() {
+            match e.metadata() {
+                Ok(m) if m.is_dir() => {
+                    total += dir_size_progress(&e.path(), found, files, last_emit, app);
+                }
+                Ok(m) => {
+                    total += m.len();
+                    *found += m.len();
+                    *files += 1;
+                    if last_emit.elapsed() >= std::time::Duration::from_millis(200) {
+                        *last_emit = std::time::Instant::now();
+                        let _ = app.emit(
+                            "junk-progress",
+                            serde_json::json!({"bytes": *found, "files": *files, "done": false}),
+                        );
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    total
 }
 
 #[tauri::command]

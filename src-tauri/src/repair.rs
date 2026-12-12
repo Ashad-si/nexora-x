@@ -21,9 +21,32 @@ struct RepairProgress {
     line: String,
     done: bool,
     ok: bool,
+    /// Download percentage 0–100 (0 when unknown / not downloading).
+    pct: u64,
+    /// Downloaded so far, in MB.
+    mb: f64,
+    /// Live download speed in Mbps.
+    mbps: f64,
+    /// True when the user cancelled the download.
+    cancelled: bool,
 }
 
 fn emit(app: &AppHandle, id: &str, line: &str, done: bool, ok: bool) {
+    emit_full(app, id, line, done, ok, 0, 0.0, 0.0, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_full(
+    app: &AppHandle,
+    id: &str,
+    line: &str,
+    done: bool,
+    ok: bool,
+    pct: u64,
+    mb: f64,
+    mbps: f64,
+    cancelled: bool,
+) {
     let _ = app.emit(
         "repair-progress",
         RepairProgress {
@@ -31,9 +54,16 @@ fn emit(app: &AppHandle, id: &str, line: &str, done: bool, ok: bool) {
             line: line.to_string(),
             done,
             ok,
+            pct,
+            mb,
+            mbps,
+            cancelled,
         },
     );
 }
+
+/// Set by `runtime_cancel`; the download loop checks it per chunk.
+static RUNTIME_CANCEL: AtomicBool = AtomicBool::new(false);
 
 /// The repair commands, allow-listed by id: the line typed into CMD.
 fn repair_command_line(id: &str) -> Option<&'static str> {
@@ -90,29 +120,57 @@ fn runtime_installer(id: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Download a runtime installer from Microsoft (latest version), then
-/// open the setup so the user installs it themselves.
+fn runtime_dest(file_name: &str) -> std::path::PathBuf {
+    crate::util::default_download_dir()
+        .join("NEXORA X Runtimes")
+        .join(file_name)
+}
+
+/// Step 1: download a runtime installer from Microsoft (latest version)
+/// with a live progress bar. The setup is NOT opened yet — the UI shows
+/// an Install button when this finishes. Cancellable via runtime_cancel.
 #[tauri::command]
-pub async fn runtime_install(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn runtime_download(app: AppHandle, id: String) -> Result<String, String> {
     let (url, file_name) = runtime_installer(&id).ok_or("unknown runtime")?;
     if RUNTIME_BUSY.swap(true, Ordering::SeqCst) {
         return Err("a runtime download is already running".into());
     }
-    let result = download_and_open(&app, &id, url, file_name).await;
+    RUNTIME_CANCEL.store(false, Ordering::SeqCst);
+    let result = download_runtime(&app, &id, url, file_name).await;
     RUNTIME_BUSY.store(false, Ordering::SeqCst);
     result
 }
 
-async fn download_and_open(
+/// Cancel the runtime download in progress; the partial file is deleted.
+#[tauri::command]
+pub fn runtime_cancel() {
+    RUNTIME_CANCEL.store(true, Ordering::SeqCst);
+}
+
+/// Step 2: open the downloaded setup so the user installs it manually.
+#[tauri::command]
+pub async fn runtime_open_setup(id: String) -> Result<String, String> {
+    let (_, file_name) = runtime_installer(&id).ok_or("unknown runtime")?;
+    let dest = runtime_dest(file_name);
+    if !dest.is_file() {
+        return Err("setup not downloaded yet — press Download first".into());
+    }
+    std::process::Command::new(&dest)
+        .spawn()
+        .map_err(|e| format!("could not open the setup: {e}"))?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+async fn download_runtime(
     app: &AppHandle,
     id: &str,
     url: &str,
     file_name: &str,
 ) -> Result<String, String> {
-    let dir = crate::util::default_download_dir().join("NEXORA X Runtimes");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let dest = dir.join(file_name);
-
+    let dest = runtime_dest(file_name);
+    if let Some(dir) = dest.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     emit(app, id, &format!("Downloading {file_name} from Microsoft…"), false, false);
     let client = crate::util::http_client()?;
     let mut resp = client
@@ -126,40 +184,51 @@ async fn download_and_open(
     let total = resp.content_length().unwrap_or(0);
     let mut file = std::fs::File::create(&dest).map_err(|e| e.to_string())?;
     let mut downloaded: u64 = 0;
-    let mut last_pct = 0u64;
+    let started = std::time::Instant::now();
+    let mut last_emit = std::time::Instant::now();
     while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+        if RUNTIME_CANCEL.load(Ordering::SeqCst) {
+            drop(file);
+            let _ = std::fs::remove_file(&dest);
+            emit_full(app, id, "Download cancelled.", true, false, 0, 0.0, 0.0, true);
+            return Err("cancelled".into());
+        }
         file.write_all(&chunk).map_err(|e| e.to_string())?;
         downloaded += chunk.len() as u64;
-        if total > 0 {
-            let pct = downloaded * 100 / total;
-            if pct >= last_pct + 10 {
-                last_pct = pct;
-                emit(
-                    app,
-                    id,
-                    &format!(
-                        "Downloading {file_name}… {pct}% ({:.1} MB)",
-                        downloaded as f64 / 1_048_576.0
-                    ),
-                    false,
-                    false,
-                );
-            }
+        if last_emit.elapsed() >= std::time::Duration::from_millis(250) {
+            last_emit = std::time::Instant::now();
+            let pct = if total > 0 { downloaded * 100 / total } else { 0 };
+            let secs = started.elapsed().as_secs_f64().max(0.001);
+            let mbps = downloaded as f64 * 8.0 / secs / 1_000_000.0;
+            emit_full(
+                app,
+                id,
+                &format!("Downloading {file_name}…"),
+                false,
+                false,
+                pct,
+                downloaded as f64 / 1_048_576.0,
+                mbps,
+                false,
+            );
         }
     }
     drop(file);
-
-    emit(
+    let secs = started.elapsed().as_secs_f64().max(0.001);
+    emit_full(
         app,
         id,
-        &format!("Downloaded to {}. Opening the setup — finish the install there.", dest.display()),
+        &format!(
+            "Downloaded to {}. Press Install to open the setup.",
+            dest.display()
+        ),
         true,
         true,
+        100,
+        downloaded as f64 / 1_048_576.0,
+        downloaded as f64 * 8.0 / secs / 1_000_000.0,
+        false,
     );
-    // Open the setup visibly; the user clicks through it themselves.
-    std::process::Command::new(&dest)
-        .spawn()
-        .map_err(|e| format!("downloaded, but could not open the setup: {e}"))?;
     Ok(dest.to_string_lossy().into_owned())
 }
 

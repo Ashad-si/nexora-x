@@ -7,7 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 
-body{margin:0}
+body{margin:0;background:#0A0A0B;color:#F5EFE8}
 /* Scrollbar hidden (Ashad's pick #1, v0.6.0): the app still scrolls with
    the wheel or a drag, but no bar is ever drawn. */
 ::-webkit-scrollbar{display:none}
@@ -46,7 +46,7 @@ a{text-decoration:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 
-body{margin:0}
+body{margin:0;background:#0A0A0B;color:#F5EFE8}
 @keyframes logoIn{from{opacity:0;transform:scale(.7);filter:blur(12px)}to{opacity:1;transform:scale(1);filter:blur(0)}}
 @keyframes ringIn{from{opacity:0}to{opacity:1}}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -92,7 +92,38 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#F5EFE8;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
 .sw:checked{background:#FF6A1F}.sw:checked::after{transform:translateX(18px)}
 .inp{height:44px;border-radius:12px;border:1px solid #33333A;background:#0F0F10;color:#F5EFE8;padding:0 14px;font-family:inherit;font-size:14px;box-sizing:border-box}
-.bar2{height:6px;border-radius:3px;background:#26262A;overflow:hidden}.bar2>i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#FF4A14,#FFB01F);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.bar2{height:10px;border-radius:999px;background:#201F1E;overflow:hidden}.bar2>i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#FF8A4D,#FFC06B);transition:width .5s cubic-bezier(.2,.8,.2,1);animation:bar-breathe 3.6s ease-in-out infinite}
+@keyframes bar-breathe{0%,100%{opacity:.72;box-shadow:0 0 4px rgba(255,150,70,.25)}50%{opacity:1;box-shadow:0 0 16px rgba(255,150,70,.6)}}
+.bar2.scan>i{width:40%!important;animation:bar-scan 1.6s ease-in-out infinite}
+@keyframes bar-scan{0%{margin-left:-40%}100%{margin-left:100%}}
+.ed{display:flex;gap:6px;flex:none}
+.ed button{height:34px;padding:0 14px;border-radius:9px;border:1px solid #33333A;background:#1E1E21;color:#A39A90;font-weight:700;font-size:12.5px;cursor:pointer;transition:all .2s}
+.ed button:hover{color:#F5EFE8;border-color:#FF6A1F}
+.ed button.on{background:linear-gradient(90deg,#FF4A14,#FFB01F);color:#1A0E05;border-color:transparent}
+.ed button:disabled{opacity:.45;cursor:default}
+.flow{position:relative;height:196px;perspective:800px;margin-top:4px}
+.flow .slide{position:absolute;top:0;left:21%;right:21%;height:168px;border-radius:14px;overflow:hidden;cursor:pointer;transition:all .65s cubic-bezier(.2,.8,.2,1);opacity:.45;background:#1E1E21}
+.flow .slide img{width:100%;height:100%;object-fit:cover;display:block}
+.flow .slide .cap{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 10px;background:linear-gradient(transparent,rgba(0,0,0,.85))}
+.flow .slide .cap b{font-size:16px;display:block;text-shadow:0 2px 8px rgba(0,0,0,.7)}
+.flow .slide .cap small{color:#E8DED2;font-size:12px}
+.flow .slide.c{transform:translateX(0) scale(1);opacity:1;z-index:3}
+.flow .slide.l{transform:translateX(-78%) rotateY(38deg) scale(.86);z-index:2}
+.flow .slide.r{transform:translateX(78%) rotateY(-38deg) scale(.86);z-index:2}
+.flow .slide.h{opacity:0;pointer-events:none}
+.flow .nav{position:absolute;top:70px;width:34px;height:34px;border-radius:50%;border:1px solid #33333A;background:rgba(14,14,15,.88);color:#F5EFE8;cursor:pointer;z-index:5;font-size:17px;line-height:1}
+.flow .nav:hover{border-color:#FF6A1F;color:#FFA566}
+.flow .prev{left:2px}.flow .next{right:2px}
+.flow .dots{position:absolute;bottom:2px;left:0;right:0;display:flex;gap:6px;justify-content:center}
+.flow .dots i{width:7px;height:7px;border-radius:50%;background:#33333A;transition:all .3s;cursor:pointer}
+.flow .dots i.on{background:#FF7A2B;width:18px;border-radius:4px}
+.rt-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rt-row .grow{min-width:200px}
+.rt-prog{display:none;align-items:center;gap:12px;width:100%}
+.rt-prog .bar2{flex:1}
+.app-prog{display:none;align-items:center;gap:10px;margin-top:10px}
+.app-prog .bar2{flex:1}
+.app-prog .bar2>i{width:40%;animation:bar-scan 1.6s ease-in-out infinite,bar-breathe 3.6s ease-in-out infinite}
 .tabs{display:flex;gap:8px;flex-wrap:wrap}.tab{height:36px;padding:0 16px;border-radius:999px;border:1px solid #33333A;background:transparent;color:#A39A90;font-family:inherit;font-size:13px;cursor:pointer;transition:all .2s}.tab:hover{color:#F5EFE8}.tab.on{background:rgba(255,106,31,.14);color:#FFA566;border-color:#FF6A1F}
 .toast{position:fixed;right:24px;bottom:24px;background:#1E1E21;border:1px solid #33333A;border-radius:12px;padding:14px 18px;font-size:14px;transform:translateY(20px);opacity:0;transition:all .3s;z-index:200;pointer-events:none}.toast.show{transform:none;opacity:1}
 .btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important}
@@ -156,10 +187,14 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 <button id="boost" class="btn bp" style="height:48px;padding:0 28px">Boost Now</button>
 </div>
 <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:24px">
-<div class="card" style="display:flex;gap:28px;align-items:center">
-<div style="position:relative;width:150px;height:150px;flex:none"><svg viewBox="0 0 150 150" width="150" height="150" aria-hidden="true"><circle cx="75" cy="75" r="62" fill="none" stroke="#26262A" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="url(#ng)" stroke-width="12" stroke-linecap="round" class="ring" stroke-dasharray="358 390" transform="rotate(-90 75 75)"/></svg><div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="num" style="font-size:46px">92</div><div style="font-size:12px;color:#A39A90">PC HEALTH</div></div></div>
-<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:14px"><div><div style="font-weight:700;font-size:18px">Excellent condition</div><div style="font-size:13px;color:#A39A90;margin-top:2px">Last tune-up 3 days ago · 2 suggestions</div></div>
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="st"><div style="font-size:12px;color:#A39A90">CPU</div><div class="num" data-stat="cpu" style="font-size:24px">—</div></div><div class="st"><div style="font-size:12px;color:#A39A90">GPU</div><div class="num" data-stat="gpu" style="font-size:24px">—</div></div><div class="st"><div style="font-size:12px;color:#A39A90">RAM</div><div class="num" data-stat="ram" style="font-size:24px">—</div></div><div class="st"><div style="font-size:12px;color:#A39A90">GPU Temp</div><div class="num" data-stat="temp" style="font-size:24px">—</div></div></div></div>
+<div class="card" style="display:flex;flex-direction:column;gap:14px">
+<div style="font-weight:700;font-size:16px">Your PC</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<div class="st"><div style="font-size:12px;color:#A39A90">CPU</div><div id="spec-cpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="cpu">—</span> · <span data-stat="cputemp">—</span></div></div>
+<div class="st"><div style="font-size:12px;color:#A39A90">GPU</div><div id="spec-gpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="gpu">—</span> · <span data-stat="temp">—</span></div></div>
+<div class="st"><div style="font-size:12px;color:#A39A90">RAM</div><div id="spec-ram" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="ram">—</span> used</div></div>
+<div class="st"><div style="font-size:12px;color:#A39A90">Storage</div><div id="spec-storage" style="font-weight:700;font-size:14px;margin-top:2px">—</div><div class="mut" style="font-size:13px;margin-top:2px">games drive</div></div>
+</div>
 </div>
 <div class="card" style="display:flex;flex-direction:column;gap:14px">
 <div style="display:flex;justify-content:space-between;align-items:center"><div style="font-weight:700;font-size:16px">Network</div><span class="pill" style="background:#1E1E21;color:#7EE2A8">Stable</span></div>
@@ -177,12 +212,12 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 </div>
 <div style="display:grid;grid-template-columns:2fr 1fr;gap:24px">
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><div style="font-weight:700;font-size:16px">Continue playing</div><a href="#/library" style="font-size:13px;color:#FFA566">Open library</a></div>
-<div id="continue-row" style="display:flex;gap:16px"></div></div>
+<div id="continue-row"></div></div>
 <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-weight:700;font-size:16px">Free &amp; deals</div><a href="#/deals" style="font-size:13px;color:#FFA566">See all</a></div>
 <div id="dash-deals"></div>
 </div>
 </div>
-</section><section class="view" data-view="library"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Library</h1><div class="mut" style="margin-top:4px;font-size:14px">Your games, played straight from their exe.</div></div><div style="display:flex;gap:12px"><button id="lib-add" class="btn bp">Add game</button></div></div><div id="lib-grid" class="grid g4"></div></section><section class="view" data-view="optimizer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Optimizer</h1><div class="mut" style="margin-top:4px;font-size:14px">One-click Game Boost for smoother frame rates.</div></div><div style="display:flex;gap:12px"><button id="opt-revert" class="btn bs">Restore power plan</button><button id="opt-run" class="btn bp">Apply Boost</button></div></div><div class="card"><div class="row"><div class="grow"><div class="t">High-performance power plan</div><div class="mut">Stops the CPU from down-clocking while you play.</div></div><input type="checkbox" class="sw" data-tweak="power_high" checked aria-label="High-performance power plan"></div><div class="row"><div class="grow"><div class="t">Enable Windows Game Mode</div><div class="mut">Prioritises the game over background tasks.</div></div><input type="checkbox" class="sw" data-tweak="game_mode" checked aria-label="Enable Windows Game Mode"></div><div class="row"><div class="grow"><div class="t">Flush DNS cache</div><div class="mut">Clears stale network lookups.</div></div><input type="checkbox" class="sw" data-tweak="flush_dns" checked aria-label="Flush DNS cache"></div></div><div class="card"><div class="t" style="margin-bottom:4px">Windows background activity</div><div class="mut" style="margin-bottom:8px">These switches apply immediately and can be turned back off any time.</div><div class="row"><div class="grow"><div class="t">Disable Windows Update</div><div class="mut">Stops Windows Update downloading and installing in the background.</div></div><input type="checkbox" class="sw" data-opt-tweak="disable_windows_update" aria-label="Disable Windows Update"></div><div class="row"><div class="grow"><div class="t">Disable Delivery Optimization</div><div class="mut">Stops Windows sharing update files with other PCs.</div></div><input type="checkbox" class="sw" data-opt-tweak="delivery_optimization_off" aria-label="Disable Delivery Optimization"></div><div class="row"><div class="grow"><div class="t">Disable background apps</div><div class="mut">Stops apps running in the background when you are not using them.</div></div><input type="checkbox" class="sw" data-opt-tweak="background_apps_off" aria-label="Disable background apps"></div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Apps running in background</div><button id="bg-refresh" class="btn bs" style="height:36px">Refresh</button></div><div id="bg-count" class="mut" style="margin-top:8px">Checking…</div><div id="bg-list" style="margin-top:6px"></div></div><div id="opt-result" class="card mut">No boost applied yet.</div></section><section class="view" data-view="network"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Network Booster</h1><div class="mut" style="margin-top:4px;font-size:14px">Live latency and DNS tuning.</div></div><div style="display:flex;gap:12px"><button id="net-flush" class="btn bs">Flush DNS</button></div></div><div class="grid g3"><div class="card"><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:8px"><div class="num" data-stat="ping" style="font-size:52px">--</div><div class="mut">ms</div></div></div><div class="card"><div class="mut">Jitter</div><div id="net-jit" class="num" style="font-size:52px">--</div></div><div class="card"><div class="mut">Packet loss</div><div id="net-loss" class="num" style="font-size:52px">0%</div></div></div><div class="card"><div class="t" style="margin-bottom:8px">Last 40 samples</div><svg viewBox="0 0 300 80" preserveAspectRatio="none" style="width:100%;height:120px" role="img" aria-label="Ping history chart"><polyline id="spark" fill="none" stroke="url(#ng)" stroke-width="2" vector-effect="non-scaling-stroke" points=""/></svg></div><div class="card"><div class="t" style="margin-bottom:12px">DNS server</div><div class="tabs" id="dns-tabs"><button class="tab" data-dns="1.1.1.1,1.0.0.1">Cloudflare</button><button class="tab" data-dns="8.8.8.8,8.8.4.4">Google</button><button class="tab" data-dns="9.9.9.9,149.112.112.112">Quad9</button><button class="tab" data-dns="">Automatic</button></div><div class="mut" style="margin-top:10px">Changing DNS needs administrator rights.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Speed test</div><button id="sp-run" class="btn bp">Test speed</button></div><div id="sp-status" class="mut" style="margin-top:8px">Download, upload and ping — like Ookla Speedtest.</div><div style="display:flex;flex-direction:column;align-items:center;margin-top:6px"><svg viewBox="0 0 200 118" style="width:260px;max-width:100%;height:auto;display:block" role="img" aria-label="Speed gauge"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs><path d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#26262A" stroke-width="10" stroke-linecap="round"/><path id="sp-gauge-arc" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="url(#spg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/><line id="sp-gauge-needle" x1="100" y1="105" x2="100" y2="38" stroke="#F5EFE8" stroke-width="3" stroke-linecap="round" transform="rotate(-90 100 105)"/><circle cx="100" cy="105" r="7" fill="#F5EFE8"/></svg><div style="margin-top:-34px;text-align:center"><span id="sp-gauge-num" style="font-size:30px;font-weight:800">--</span> <span id="sp-gauge-unit" style="color:#A39A90;font-size:13px">Mbps</span><div id="sp-gauge-label" class="mut" style="font-size:12px">Not tested yet</div></div></div><div class="grid g3" style="margin-top:12px"><div><div class="mut">Download</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-down" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Upload</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-up" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-ping" style="font-size:32px">--</div><div class="mut">ms</div></div></div></div></div></section><section class="view" data-view="tuneup"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Tune-Up</h1><div class="mut" style="margin-top:4px;font-size:14px">Clean junk and review what starts with Windows.</div></div><div style="display:flex;gap:12px"><button id="tu-scan" class="btn bs">Scan</button><button id="tu-clean" class="btn bp">Clean now</button></div></div><div class="card"><div class="t">Junk files</div><div id="junk-rows" class="mut" style="margin-top:8px">Press Scan to measure temp files.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Startup apps</div><button id="su-load" class="btn bs">Load list</button></div><div id="startup-rows" class="mut" style="margin-top:8px">Not loaded.</div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px"><div><div class="t" style="font-size:20px">Tweaks</div><div class="mut" style="margin-top:2px">Switch a tweak on to apply it. Revert puts everything back exactly how it was.</div></div></div><div id="tweak-grid" class="tweak-grid"><div class="mut">Loading tweaks…</div></div></section><section class="view" data-view="debloat"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Windows Debloat</h1><div class="mut" style="margin-top:4px;font-size:14px">Remove apps and tracking you do not need.</div></div><div style="display:flex;gap:12px"><button id="db-rp" class="btn bs">Create restore point</button></div></div><div class="card mut">A restore point is optional. Create one if you want a rollback safety net — removing apps works either way.</div><div class="card"><div id="db-rows" class="mut">Loading apps…</div></div></section><section class="view" data-view="repair"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Repair &amp; Runtimes</h1><div class="mut" style="margin-top:4px;font-size:14px">System file repair and the common runtimes games/apps expect to already be installed.</div></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="t">System file repair</div><div class="repair-btns"><button class="btn bs" data-repair="sfc">SFC Scan</button><button class="btn bs" data-repair="dism_check">DISM CheckHealth</button><button class="btn bs" data-repair="dism_scan">DISM ScanHealth</button><button class="btn bs" data-repair="dism_restore">DISM RestoreHealth</button></div><div class="t" style="margin-top:6px">Runtimes</div><div class="repair-btns"><button class="btn bs" data-runtime="vcredist_x64">Install Visual C++ Redistributable (x64)</button><button class="btn bs" data-runtime="vcredist_x86">Install Visual C++ Redistributable (x86)</button><button class="btn bs" data-runtime="dotnet8">Install .NET Desktop Runtime 8</button><button class="btn bs" data-runtime="directx">Install DirectX End-User Runtime</button></div><div id="repair-status" class="mut">Pick a repair or a runtime. Repairs open a CMD window and run there, just like Windows. Runtimes download the latest setup from Microsoft and open it for you.</div><div id="repair-log" class="repair-log"></div></div></section><section class="view" data-view="deals"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Deals &amp; Free Games</h1><div class="mut" style="margin-top:4px;font-size:14px">Live free games and discounts.</div></div><div style="display:flex;gap:12px"><button id="deal-refresh" class="btn bs">Refresh</button></div></div><div class="tabs" id="deal-tabs"><button class="tab on" data-d="free">Free now</button><button class="tab" data-d="deals">Discounts</button></div><div id="deals-grid" class="grid g4"></div></section><section class="view" data-view="installer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">App Installer</h1><div class="mut" style="margin-top:4px;font-size:14px">Download &amp; install apps directly, or uninstall them.</div></div></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="apps-browse" class="btn bs" style="height:38px">Browse…</button><span id="apps-folder" class="mut">Downloads to: Downloads folder</span><span style="flex:1"></span><button id="apps-refresh" class="btn bs" style="height:38px">Refresh installed</button></div><div id="apps-grid" class="grid g3"></div><div class="mut">Download &amp; Install fetches the official latest setup, then opens it so you install it yourself.</div></section><section class="view" data-view="drivers"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Drivers</h1><div class="mut" style="margin-top:4px;font-size:14px">Choose your GPU and get the official driver.</div></div><div style="display:flex;gap:12px"><button id="drv-detect" class="btn bs">Detect my GPU</button></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="tabs" id="drv-tabs"><button class="tab on" data-v="NVIDIA" aria-label="NVIDIA"><img class="vendor-logo" src="./assets/logos/nvidia.svg" alt="NVIDIA"></button><button class="tab" data-v="AMD" aria-label="AMD"><img class="vendor-logo" src="./assets/logos/amd.svg" alt="AMD"></button></div><select id="gpu-sel" class="inp" aria-label="GPU series"></select><select id="gpu-model" class="inp" aria-label="GPU model"></select><div id="gpu-detected" class="mut">Detected GPU: not checked.</div><div class="bar2"><i id="drv-bar" style="width:0"></i></div><div id="drv-status" class="mut">Pick your GPU series and model, then download &amp; install.</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="drv-browse" class="btn bs" style="height:38px">Browse…</button><span id="drv-folder" class="mut">Downloads to: Temp folder</span></div><div style="display:flex;gap:10px"><button id="drv-go" class="btn bp" style="flex:1">Download &amp; Install driver</button><button id="drv-pause" class="btn bs" style="display:none">Pause</button></div></div></section><section class="view" data-view="downloader"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Downloader</h1><div class="mut" style="margin-top:4px;font-size:14px">Direct links, torrents and magnet links.</div></div><div style="display:flex;gap:12px"></div></div><div class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="dl-url" class="inp" style="flex:1;min-width:240px" placeholder="Paste a link or magnet:?xt=…" aria-label="Download link"><button id="dl-add" class="btn bp">Add</button><button id="dl-pick-file" class="btn bs">Choose .torrent file</button></div>
+</section><section class="view" data-view="library"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Library</h1><div class="mut" style="margin-top:4px;font-size:14px">Your games, played straight from their exe.</div></div><div style="display:flex;gap:12px"><button id="lib-add" class="btn bp">Add game</button></div></div><div id="lib-grid" class="grid g4"></div></section><section class="view" data-view="optimizer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Optimizer</h1><div class="mut" style="margin-top:4px;font-size:14px">One-click Game Boost for smoother frame rates.</div></div><div style="display:flex;gap:12px"><button id="opt-revert" class="btn bs">Restore power plan</button><button id="opt-run" class="btn bp">Apply Boost</button></div></div><div class="card"><div class="row"><div class="grow"><div class="t">High-performance power plan</div><div class="mut">Stops the CPU from down-clocking while you play.</div></div><input type="checkbox" class="sw" data-tweak="power_high" checked aria-label="High-performance power plan"></div><div class="row"><div class="grow"><div class="t">Enable Windows Game Mode</div><div class="mut">Prioritises the game over background tasks.</div></div><input type="checkbox" class="sw" data-tweak="game_mode" checked aria-label="Enable Windows Game Mode"></div><div class="row"><div class="grow"><div class="t">Flush DNS cache</div><div class="mut">Clears stale network lookups.</div></div><input type="checkbox" class="sw" data-tweak="flush_dns" checked aria-label="Flush DNS cache"></div></div><div class="card"><div class="t" style="margin-bottom:4px">Windows background activity</div><div class="mut" style="margin-bottom:8px">These apply immediately and can be turned back off any time.</div><div class="row"><div class="grow"><div class="t">Disable Windows Update</div><div class="mut">Stops Windows Update downloading and installing in the background.</div></div><span class="ed" data-opt-ed="disable_windows_update"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable Delivery Optimization</div><div class="mut">Stops Windows sharing update files with other PCs.</div></div><span class="ed" data-opt-ed="delivery_optimization_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable background apps</div><div class="mut">Stops apps running in the background when you are not using them.</div></div><span class="ed" data-opt-ed="background_apps_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Apps running in background</div><button id="bg-refresh" class="btn bs" style="height:36px">Refresh</button></div><div id="bg-count" class="mut" style="margin-top:8px">Checking…</div><div id="bg-list" style="margin-top:6px"></div></div><div id="opt-result" class="card mut">No boost applied yet.</div></section><section class="view" data-view="network"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Network Booster</h1><div class="mut" style="margin-top:4px;font-size:14px">Live latency and DNS tuning.</div></div><div style="display:flex;gap:12px"><button id="net-flush" class="btn bs">Flush DNS</button></div></div><div class="grid g3"><div class="card"><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:8px"><div class="num" data-stat="ping" style="font-size:52px">--</div><div class="mut">ms</div></div></div><div class="card"><div class="mut">Jitter</div><div id="net-jit" class="num" style="font-size:52px">--</div></div><div class="card"><div class="mut">Packet loss</div><div id="net-loss" class="num" style="font-size:52px">0%</div></div></div><div class="card"><div class="t" style="margin-bottom:8px">Last 40 samples</div><svg viewBox="0 0 300 80" preserveAspectRatio="none" style="width:100%;height:120px" role="img" aria-label="Ping history chart"><polyline id="spark" fill="none" stroke="url(#ng)" stroke-width="2" vector-effect="non-scaling-stroke" points=""/></svg></div><div class="card"><div class="t" style="margin-bottom:12px">DNS server</div><div class="tabs" id="dns-tabs"><button class="tab" data-dns="1.1.1.1,1.0.0.1">Cloudflare</button><button class="tab" data-dns="8.8.8.8,8.8.4.4">Google</button><button class="tab" data-dns="9.9.9.9,149.112.112.112">Quad9</button><button class="tab" data-dns="">Automatic</button></div><div class="mut" style="margin-top:10px">Changing DNS needs administrator rights.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Speed test</div><button id="sp-run" class="btn bp">Test speed</button></div><div id="sp-status" class="mut" style="margin-top:8px">Download, upload and ping — like Ookla Speedtest.</div><div style="display:flex;flex-direction:column;align-items:center;margin-top:6px"><svg viewBox="0 0 200 118" style="width:260px;max-width:100%;height:auto;display:block" role="img" aria-label="Speed gauge"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs><path d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#26262A" stroke-width="10" stroke-linecap="round"/><path id="sp-gauge-arc" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="url(#spg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/><line id="sp-gauge-needle" x1="100" y1="105" x2="100" y2="38" stroke="#F5EFE8" stroke-width="3" stroke-linecap="round" transform="rotate(-90 100 105)"/><circle cx="100" cy="105" r="7" fill="#F5EFE8"/></svg><div style="margin-top:-34px;text-align:center"><span id="sp-gauge-num" style="font-size:30px;font-weight:800">--</span> <span id="sp-gauge-unit" style="color:#A39A90;font-size:13px">Mbps</span><div id="sp-gauge-label" class="mut" style="font-size:12px">Not tested yet</div></div></div><div class="grid g3" style="margin-top:12px"><div><div class="mut">Download</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-down" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Upload</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-up" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-ping" style="font-size:32px">--</div><div class="mut">ms</div></div></div></div></div></section><section class="view" data-view="tuneup"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Tune-Up</h1><div class="mut" style="margin-top:4px;font-size:14px">Clean junk and review what starts with Windows.</div></div><div style="display:flex;gap:12px"><button id="tu-scan" class="btn bs">Scan</button><button id="tu-clean" class="btn bp">Clean now</button></div></div><div class="card"><div class="t">Junk files</div><div id="junk-prog" style="display:none;align-items:center;gap:12px;margin-top:12px"><div class="bar2 scan" style="flex:1"><i></i></div><span id="junk-prog-txt" class="mut">Scanning…</span></div><div id="junk-rows" class="mut" style="margin-top:8px">Press Scan to measure temp files.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Startup apps</div><button id="su-load" class="btn bs">Load list</button></div><div id="startup-rows" class="mut" style="margin-top:8px">Not loaded.</div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px"><div><div class="t" style="font-size:20px">Tweaks</div><div class="mut" style="margin-top:2px">Enable a tweak to apply it. Disable puts everything back exactly how it was.</div></div></div><div id="tweak-grid" class="tweak-grid"><div class="mut">Loading tweaks…</div></div></section><section class="view" data-view="debloat"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Windows Debloat</h1><div class="mut" style="margin-top:4px;font-size:14px">Remove apps and tracking you do not need.</div></div><div style="display:flex;gap:12px"><button id="db-rp" class="btn bs">Create restore point</button></div></div><div class="card mut">A restore point is optional. Create one if you want a rollback safety net — removing apps works either way.</div><div class="card"><div id="db-rows" class="mut">Loading apps…</div></div></section><section class="view" data-view="repair"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Repair &amp; Runtimes</h1><div class="mut" style="margin-top:4px;font-size:14px">System file repair and the common runtimes games/apps expect to already be installed.</div></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="t">System file repair</div><div class="repair-btns"><button class="btn bs" data-repair="sfc">SFC Scan</button><button class="btn bs" data-repair="dism_check">DISM CheckHealth</button><button class="btn bs" data-repair="dism_scan">DISM ScanHealth</button><button class="btn bs" data-repair="dism_restore">DISM RestoreHealth</button></div><div class="t" style="margin-top:6px">Runtimes</div><div id="runtime-rows" style="display:flex;flex-direction:column;gap:12px"></div><div id="repair-status" class="mut">Pick a repair or a runtime. Repairs open a CMD window and run there, just like Windows. Runtimes download the latest setup from Microsoft — then press Install to open it.</div><div id="repair-log" class="repair-log"></div></div></section><section class="view" data-view="deals"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Deals &amp; Free Games</h1><div class="mut" style="margin-top:4px;font-size:14px">Live free games and discounts.</div></div><div style="display:flex;gap:12px"><button id="deal-refresh" class="btn bs">Refresh</button></div></div><div class="tabs" id="deal-tabs"><button class="tab on" data-d="free">Free now</button><button class="tab" data-d="deals">Discounts</button></div><div id="deals-grid" class="grid g4"></div></section><section class="view" data-view="installer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">App Installer</h1><div class="mut" style="margin-top:4px;font-size:14px">Download &amp; install apps directly, or uninstall them.</div></div></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="apps-browse" class="btn bs" style="height:38px">Browse…</button><span id="apps-folder" class="mut">Downloads to: Downloads folder</span><span style="flex:1"></span><button id="apps-refresh" class="btn bs" style="height:38px">Refresh installed</button></div><div id="apps-grid" class="grid g3"></div><div class="mut">Download &amp; Install fetches the official latest setup, then opens it so you install it yourself.</div></section><section class="view" data-view="drivers"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Drivers</h1><div class="mut" style="margin-top:4px;font-size:14px">Choose your GPU and get the official driver.</div></div><div style="display:flex;gap:12px"><button id="drv-detect" class="btn bs">Detect my GPU</button></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="tabs" id="drv-tabs"><button class="tab on" data-v="NVIDIA" aria-label="NVIDIA"><img class="vendor-logo" src="./assets/logos/nvidia.svg" alt="NVIDIA"></button><button class="tab" data-v="AMD" aria-label="AMD"><img class="vendor-logo" src="./assets/logos/amd.svg" alt="AMD"></button></div><select id="gpu-sel" class="inp" aria-label="GPU series"></select><select id="gpu-model" class="inp" aria-label="GPU model"></select><div id="gpu-detected" class="mut">Detected GPU: not checked.</div><div class="bar2"><i id="drv-bar" style="width:0"></i></div><div id="drv-status" class="mut">Pick your GPU series and model, then download &amp; install.</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="drv-browse" class="btn bs" style="height:38px">Browse…</button><span id="drv-folder" class="mut">Downloads to: Temp folder</span></div><div style="display:flex;gap:10px"><button id="drv-go" class="btn bp" style="flex:1">Download &amp; Install driver</button><button id="drv-pause" class="btn bs" style="display:none">Pause</button><button id="drv-cancel" class="btn bs" style="display:none">Cancel</button></div></div></section><section class="view" data-view="downloader"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Downloader</h1><div class="mut" style="margin-top:4px;font-size:14px">Direct links, torrents and magnet links.</div></div><div style="display:flex;gap:12px"></div></div><div class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="dl-url" class="inp" style="flex:1;min-width:240px" placeholder="Paste a link or magnet:?xt=…" aria-label="Download link"><button id="dl-add" class="btn bp">Add</button><button id="dl-pick-file" class="btn bs">Choose .torrent file</button></div>
 <div class="card" style="display:flex;gap:12px;align-items:center"><div class="grow"><div class="t">Download folder</div><div class="mut" id="dl-dir">—</div></div><button id="dl-pick-dir" class="btn bs">Choose folder</button></div><div class="card"><div id="dl-rows" class="mut">No downloads yet.</div></div></section></main><div id="upd-card" class="card" style="display:none;position:fixed;left:272px;bottom:24px;width:360px;z-index:150;box-shadow:0 16px 40px rgba(0,0,0,.55)">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div class="t" id="upd-title">Update available</div><span class="pill" style="background:#FFB01F;color:#1A0A02" id="upd-ver">v0.2.0</span></div>
 <div class="mut" id="upd-notes" style="margin-top:8px"></div>
@@ -253,7 +288,16 @@ async function refresh(){if(!invoke)return;try{const s=await call('get_stats');
  $('[data-stat=cpu]').textContent=Math.round(s.cpu)+'%';
  $('[data-stat=gpu]').textContent=Math.round(s.gpu)+'%';
  $('[data-stat=ram]').textContent=s.ram_used_gb.toFixed(1)+' / '+Math.round(s.ram_total_gb)+' GB';
- $('[data-stat=temp]').textContent=s.temp_c==null?'—':Math.round(s.temp_c)+'°C'}catch(e){console.error(e)}}
+ $('[data-stat=temp]').textContent=s.temp_c==null?'—':Math.round(s.temp_c)+'°C';
+ const ct=$('[data-stat=cputemp]');if(ct)ct.textContent=s.cpu_temp_c==null?'—':Math.round(s.cpu_temp_c)+'°C'}catch(e){console.error(e)}}
+/* detected PC specs: CPU / RAM MHz / GPU model, any hardware */
+async function loadSpecs(){try{const sp=await call('get_specs');if(!sp)return;
+ const clean=n=>(n||'').replace(/\(R\)|\(TM\)|CPU\s*@.*$/g,'').replace(/\s+/g,' ').trim();
+ if(sp.cpu)$('#spec-cpu').textContent=clean(sp.cpu)+(sp.cpu_cores?` · ${sp.cpu_cores}C/${sp.cpu_threads}T`:'');
+ if(sp.gpu)$('#spec-gpu').textContent=clean(sp.gpu);
+ if(sp.ram_gb)$('#spec-ram').textContent=Math.round(sp.ram_gb)+' GB'+(sp.ram_mhz?' · '+sp.ram_mhz+' MHz':'')+(sp.ram_modules>1?' · '+sp.ram_modules+' sticks':'');
+ }catch{}}
+loadSpecs();
 refresh();setInterval(refresh,1000);
 
 /* ping / network */
@@ -324,10 +368,33 @@ function coverImg(g,land){
 function gameCard(g,i){return `<div class="card gcard"><button class="rm-btn" data-remove="${i}" aria-label="Remove ${esc(g.name)}" title="Remove from library">×</button>${coverImg(g)}<div class="t">${esc(g.name)}</div><div class="mut">${fmtPlay(g)}</div>${g.exe?`<button class="btn bp" data-play="${i}" style="height:38px">Play</button>`:`<button class="btn bs" disabled style="height:38px">No exe — add from folder</button>`}</div>`}
 function renderLibrary(){
  $('#lib-grid').innerHTML=games.map((g,i)=>gameCard(g,i)).join('')||'<div class="mut">Your library is empty. Click Add game and pick a game folder.</div>'}
+let flowIdx=0,flowTimer=null,flowGames=[];
+function flowShow(){const box=$('#continue-row');if(!box)return;
+ const n=flowGames.length;if(!n)return;
+ flowIdx=((flowIdx%n)+n)%n;
+ $$('.slide',box).forEach((el,k)=>{
+  el.className='slide '+(k===flowIdx?'c':n>1&&k===(flowIdx+n-1)%n?'l':n>2&&k===(flowIdx+1)%n?'r':n===2&&k!==flowIdx?'r':'h')});
+ $$('.dots i',box).forEach((d,k)=>d.classList.toggle('on',k===flowIdx))}
+function flowGo(d){flowIdx+=d;flowShow();flowRestart()}
+function flowRestart(){clearInterval(flowTimer);
+ if(flowGames.length>1)flowTimer=setInterval(()=>{flowIdx++;flowShow()},3600)}
 function renderContinue(){
- const top=[...games].filter(g=>g.exe).sort((a,b)=>hoursOf(b)-hoursOf(a)).slice(0,3);
- $('#continue-row').innerHTML=top.map(g=>{const i=games.indexOf(g);
-  return `<div class="game" style="flex:1;min-width:0;cursor:pointer" data-play="${i}">${coverImg(g,true)}<div style="font-weight:700;font-size:15px">${esc(g.name)}</div><div style="font-size:12px;color:#A39A90">${fmtPlay(g)}</div></div>`}).join('')||'<div class="mut">Add a game to your library to see it here.</div>'}
+ flowGames=[...games].filter(g=>g.exe).sort((a,b)=>hoursOf(b)-hoursOf(a)).slice(0,8);
+ const box=$('#continue-row');
+ if(!flowGames.length){box.innerHTML='<div class="mut">Add a game to your library to see it here.</div>';clearInterval(flowTimer);return}
+ if(flowIdx>=flowGames.length)flowIdx=0;
+ box.innerHTML='<div class="flow">'+flowGames.map(g=>{const i=games.indexOf(g);
+  const url=g.id?covers[g.id]:(g.cover||null);
+  const hdr=g.id?.startsWith('steam:')?`https://cdn.cloudflare.steamstatic.com/steam/apps/${g.id.slice(6)}/header.jpg`:'';
+  const img=url?`<img src="${esc(url)}" alt="" loading="lazy" onerror="coverFallback(this,'${hdr}')">`:'';
+  return `<div class="slide" data-play="${i}" style="background:${art(g.name)}">${img}<div class="cap"><b>${esc(g.name)}</b><small>${fmtPlay(g)} · click to play</small></div></div>`}).join('')
+  +(flowGames.length>1?'<button class="nav prev" aria-label="Previous game">‹</button><button class="nav next" aria-label="Next game">›</button><div class="dots">'+flowGames.map(()=>'<i></i>').join('')+'</div>':'')
+  +'</div>';
+ const prev=$('.flow .prev',box),next=$('.flow .next',box);
+ if(prev)prev.onclick=e=>{e.stopPropagation();flowGo(-1)};
+ if(next)next.onclick=e=>{e.stopPropagation();flowGo(1)};
+ $$('.flow .dots i',box).forEach((d,k)=>d.onclick=()=>{flowIdx=k;flowShow();flowRestart()});
+ flowShow();flowRestart()}
 async function mergePlaytime(){
  try{trackedHours=await call('get_playtime')||{}}catch{trackedHours={}}
  renderLibrary();renderContinue()}
@@ -360,25 +427,42 @@ $('#opt-run').onclick=async()=>{const r=$('#opt-result');r.textContent='Applying
   const b=await call('get_stats');r.textContent=`Applied ${n} tweaks. RAM in use: ${a.ram_used_gb.toFixed(1)} → ${b.ram_used_gb.toFixed(1)} GB.`;toast('Boost applied')}catch(e){r.textContent='Failed: '+e}};
 $('#opt-revert').onclick=()=>call('run_tweak',{id:'power_balanced'}).then(()=>toast('Power plan set to Balanced')).catch(fail);
 /* optimizer switches: same reversible tweak engine as PC Tune-Up */
+function paintEd(wrap,applied){$$('button',wrap).forEach(b=>b.classList.toggle('on',(b.dataset.ed==='1')===!!applied))}
 async function loadOptTweaks(){try{const list=await call('tweak_list');
- $$('[data-opt-tweak]').forEach(sw=>{const t=list.find(x=>x.id===sw.dataset.optTweak);if(t)sw.checked=t.applied})}catch{}}
+ $$('[data-opt-ed]').forEach(w=>{const t=list.find(x=>x.id===w.dataset.optEd);if(t)paintEd(w,t.applied)})}catch{}}
 loadOptTweaks();
-$$('[data-opt-tweak]').forEach(sw=>sw.onchange=async()=>{
- try{const applied=await call(sw.checked?'tweak_apply':'tweak_revert',{id:sw.dataset.optTweak});
-  sw.checked=applied;toast(applied?'Applied':'Turned back off');loadTweaks()}
- catch(e){sw.checked=!sw.checked;fail(e)}});
+$$('[data-opt-ed]').forEach(w=>w.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-ed]');if(!b)return;
+ const apply=b.dataset.ed==='1';
+ $$('button',w).forEach(x=>x.disabled=true);
+ try{const applied=await call(apply?'tweak_apply':'tweak_revert',{id:w.dataset.optEd});
+  paintEd(w,applied);toast(applied?'Enabled':'Disabled');loadTweaks()}
+ catch(err){fail(err)}
+ $$('button',w).forEach(x=>x.disabled=false)}));
 /* extra apps running in the background: accurate count + list */
 async function loadBackground(){const c=$('#bg-count'),l=$('#bg-list');
  try{const r=await call('background_apps');
   c.innerHTML='<b style="color:#F5EFE8">'+r.count+' extra apps</b> running in the background · using '+r.total_mb+' MB RAM';
-  l.innerHTML=r.apps.map(a=>`<div class="row"><div class="grow t">${esc(a.name)}</div><div class="mut">${a.mb} MB${a.processes>1?' · '+a.processes+' processes':''}</div></div>`).join('')||'<div class="mut">Nothing extra running. Clean!</div>'}
+  l.innerHTML=r.apps.map((a,i)=>`<div class="row"><div class="grow t">${esc(a.name)}</div><div class="mut">${a.mb} MB${a.processes>1?' · '+a.processes+' processes':''}</div><input type="checkbox" class="sw" data-bg-sw="${i}" checked aria-label="Close or relaunch ${esc(a.name)}"></div>`).join('')||'<div class="mut">Nothing extra running. Clean!</div>';
+  $$('#bg-list [data-bg-sw]').forEach(sw=>sw.onchange=async()=>{const a=r.apps[+sw.dataset.bgSw];
+   sw.disabled=true;
+   try{toast(await call('set_background_app',{name:a.name,exe:a.exe||'',enabled:sw.checked}));
+    if(!sw.checked)setTimeout(loadBackground,600)}
+   catch(e){sw.checked=!sw.checked;fail(e)}
+   sw.disabled=false})}
  catch(e){c.textContent='Could not check background apps: '+e}}
 $('#bg-refresh').onclick=loadBackground;loadBackground();
 
 /* app icon for list rows, letter tile when the app has none */
 function rowIcon(icon,name){return icon?`<span class="row-icon"><img src="${esc(icon)}" alt=""></span>`:`<span class="row-icon">${esc((name||'?').trim().charAt(0).toUpperCase())}</span>`}
 /* tune-up */
-$('#tu-scan').onclick=async()=>{try{$('#junk-rows').innerHTML=(await call('scan_junk')).map(j=>`<div class="row"><div class="grow t">${esc(j.name)}</div><div class="mut">${fmt(j.bytes)}</div></div>`).join('')}catch(e){fail(e)}};
+listen?.('junk-progress',ev=>{const p=ev.payload;if(!p)return;
+ $('#junk-prog-txt').textContent=p.done?'Scan complete':'Scanning… '+fmt(p.bytes)+' found · '+p.files+' files'});
+$('#tu-scan').onclick=async()=>{const prog=$('#junk-prog');prog.style.display='flex';
+ $('#junk-prog-txt').textContent='Scanning…';
+ try{$('#junk-rows').innerHTML=(await call('scan_junk')).map(j=>`<div class="row"><div class="grow t">${esc(j.name)}</div><div class="mut">${fmt(j.bytes)}</div></div>`).join('')}
+ catch(e){fail(e)}
+ setTimeout(()=>{prog.style.display='none'},500)};
 $('#tu-clean').onclick=async()=>{try{toast('Freed '+fmt(await call('clean_temp')));$('#tu-scan').click()}catch(e){fail(e)}};
 $('#su-load').onclick=async()=>{try{let l=await call('get_startup');if(!Array.isArray(l))l=[l];
  $('#startup-rows').innerHTML=l.map((s,i)=>`<div class="row">${rowIcon(s.Icon,s.Name)}<div class="grow" style="min-width:0"><div class="t">${esc(s.Name)}</div><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px" title="${esc(s.Command)}">${esc(s.Command)}</div></div><input type="checkbox" class="sw" data-su="${i}" ${s.Enabled?'checked':''} aria-label="Toggle ${esc(s.Name)}"></div>`).join('')||'None found.';
@@ -387,9 +471,9 @@ $('#su-load').onclick=async()=>{try{let l=await call('get_startup');if(!Array.is
 /* tune-up tweaks: switches with live state + revert */
 function tweakCard(t){
  return `<div class="card tweak-card" data-tweak-card="${t.id}">
-  <div class="tweak-head"><span class="t">${esc(t.name)}</span>${t.recommended?'<span class="rec">RECOMMENDED</span>':''}<span style="flex:1"></span><span class="tweak-state">${t.applied?'ON':'OFF'}</span><input type="checkbox" class="sw" data-tweak-sw="${t.id}" ${t.applied?'checked':''} aria-label="Toggle ${esc(t.name)}"></div>
+  <div class="tweak-head"><span class="t">${esc(t.name)}</span>${t.recommended?'<span class="rec">RECOMMENDED</span>':''}<span style="flex:1"></span><span class="tweak-state">${t.applied?'ENABLED':'DISABLED'}</span></div>
   <div class="mut">${esc(t.desc)}</div>
-  <div class="tweak-foot"><span class="mut" data-tweak-status>${t.applied?'Applied':'Ready to apply'}</span><button class="btn bs" data-tweak-revert="${t.id}" style="height:34px">Revert</button></div>
+  <div class="tweak-foot"><span class="mut" data-tweak-status>${t.applied?'Applied':'Ready to apply'}</span><span class="ed" data-tweak-ed="${t.id}"><button data-ed="1" class="${t.applied?'on':''}">Enable</button><button data-ed="0" class="${t.applied?'':'on'}">Disable</button></span></div>
  </div>`}
 async function loadTweaks(){
  try{const list=await call('tweak_list');
@@ -397,20 +481,20 @@ async function loadTweaks(){
  catch(e){$('#tweak-grid').innerHTML='<div class="mut">Could not load tweaks: '+esc(String(e))+'</div>'}}
 loadTweaks();
 async function setTweak(id,apply,card){
- const sw=$(`[data-tweak-sw="${id}"]`,card),st=$('[data-tweak-status]',card),state=$('.tweak-state',card);
+ const ed=$(`[data-tweak-ed="${id}"]`,card),st=$('[data-tweak-status]',card),state=$('.tweak-state',card);
  if(st)st.textContent=apply?'Applying…':'Reverting…';
+ if(ed)$$('button',ed).forEach(b=>b.disabled=true);
  try{const applied=await call(apply?'tweak_apply':'tweak_revert',{id});
-  if(sw)sw.checked=applied;
-  if(state)state.textContent=applied?'ON':'OFF';
+  if(ed)paintEd(ed,applied);
+  if(state)state.textContent=applied?'ENABLED':'DISABLED';
   if(st)st.textContent=applied?'Applied':'Ready to apply';
-  toast(apply?'Tweak applied':'Tweak reverted')}
- catch(e){if(sw)sw.checked=!apply;if(st)st.textContent='Failed: '+String(e).slice(0,80);fail(e)}}
-$('#tweak-grid').addEventListener('change',e=>{
- const sw=e.target.closest('[data-tweak-sw]');if(!sw)return;
- setTweak(sw.dataset.tweakSw,sw.checked,sw.closest('[data-tweak-card]'))});
+  toast(apply?'Tweak enabled':'Tweak disabled');loadOptTweaks()}
+ catch(e){if(st)st.textContent='Failed: '+String(e).slice(0,80);fail(e)}
+ if(ed)$$('button',ed).forEach(b=>b.disabled=false)}
 $('#tweak-grid').addEventListener('click',e=>{
- const b=e.target.closest('[data-tweak-revert]');if(!b)return;
- setTweak(b.dataset.tweakRevert,false,b.closest('[data-tweak-card]'))});
+ const b=e.target.closest('[data-tweak-ed] [data-ed]');if(!b)return;
+ const wrap=b.closest('[data-tweak-ed]');
+ setTweak(wrap.dataset.tweakEd,b.dataset.ed==='1',b.closest('[data-tweak-card]'))});
 
 /* debloat: live installed state, per-app Remove, restore point optional */
 let dbApps=[];
@@ -431,20 +515,38 @@ $('#db-rows').addEventListener('click',async e=>{
 let repairBusy=false;
 const repairLog=$('#repair-log'),repairStatus=$('#repair-status');
 function repairLine(line){repairLog.style.display='block';repairLog.textContent+=line+'\n';repairLog.scrollTop=repairLog.scrollHeight}
-listen?.('repair-progress',ev=>{const p=ev.payload;if(!p)return;repairLine(p.line)});
+const RUNTIMES=[['vcredist_x64','Visual C++ Redistributable (x64)'],['vcredist_x86','Visual C++ Redistributable (x86)'],['dotnet8','.NET Desktop Runtime 8'],['directx','DirectX End-User Runtime']];
+$('#runtime-rows').innerHTML=RUNTIMES.map(([id,name])=>`<div class="rt-row" data-rt="${id}"><div class="grow"><div class="t">${name}</div><div class="mut" data-rt-status>Latest setup from Microsoft.</div></div><button class="btn bs" data-rt-dl style="height:38px">Download</button><button class="btn bp" data-rt-install style="height:38px;display:none">Install</button><div class="rt-prog"><div class="bar2"><i style="width:0"></i></div><span class="mut" data-rt-pct>0%</span><button class="btn bs" data-rt-cancel style="height:34px">Cancel</button></div></div>`).join('');
+listen?.('repair-progress',ev=>{const p=ev.payload;if(!p)return;
+ const row=$(`[data-rt="${p.id}"]`);
+ if(row&&!p.done){const bar=$('.rt-prog .bar2>i',row);if(bar)bar.style.width=(p.pct||0)+'%';
+  const pct=$('[data-rt-pct]',row);
+  if(pct)pct.textContent=(p.pct||0)+'% · '+(p.mb||0).toFixed(1)+' MB · '+(p.mbps||0).toFixed(1)+' Mbps';
+  const st=$('[data-rt-status]',row);if(st&&p.line)st.textContent=p.line}
+ else repairLine(p.line)});
 $$('[data-repair]').forEach(b=>b.onclick=async()=>{
  try{await call('repair_run',{id:b.dataset.repair});
   repairStatus.textContent=b.textContent+' opened in a CMD window — the repair runs there, just like Windows. The window stays open so you can read the result.'}
  catch(e){repairStatus.textContent=b.textContent+' failed: '+e;fail(e)}});
-$$('[data-runtime]').forEach(b=>b.onclick=async()=>{
- if(repairBusy)return;repairBusy=true;
- $$('[data-repair],[data-runtime]').forEach(x=>x.disabled=true);
- repairLog.textContent='';repairLog.style.display='block';
- repairStatus.textContent='Downloading the latest '+b.textContent.replace('Install ','')+' setup from Microsoft…';
- try{await call('runtime_install',{id:b.dataset.runtime});
-  repairStatus.textContent='Setup opened — finish the install in the setup window.';toast('Setup opened')}
- catch(e){repairStatus.textContent='Download failed: '+e;fail(e)}
- repairBusy=false;$$('[data-repair],[data-runtime]').forEach(x=>x.disabled=false)});
+$('#runtime-rows').addEventListener('click',async e=>{
+ const row=e.target.closest('[data-rt]');if(!row)return;
+ const id=row.dataset.rt;
+ const dl=$('[data-rt-dl]',row),ins=$('[data-rt-install]',row),prog=$('.rt-prog',row),st=$('[data-rt-status]',row);
+ if(e.target.closest('[data-rt-cancel]')){try{await call('runtime_cancel')}catch(x){fail(x)}return}
+ if(e.target.closest('[data-rt-install]')){
+  try{await call('runtime_open_setup',{id});
+   st.textContent='Setup opened — finish the install in the setup window.';toast('Setup opened')}
+  catch(x){fail(x)}return}
+ if(!e.target.closest('[data-rt-dl]')||repairBusy)return;
+ repairBusy=true;dl.disabled=true;ins.style.display='none';
+ prog.style.display='flex';$('.bar2>i',prog).style.width='0';
+ st.textContent='Downloading the latest setup from Microsoft…';
+ try{await call('runtime_download',{id});
+  st.textContent='Downloaded. Press Install to open the setup.';
+  dl.textContent='Download again';ins.style.display='';toast('Runtime downloaded')}
+ catch(x){st.textContent=String(x)==='cancelled'?'Download cancelled.':'Download failed: '+x;
+  if(String(x)!=='cancelled')fail(x)}
+ prog.style.display='none';dl.disabled=false;repairBusy=false});
 
 /* deals */
 let dealTab='free';
@@ -488,7 +590,7 @@ const APPS=[
  ['GPU-Z','TechPowerUp.GPU-Z',null,['GPU-Z'],'GZ','#3B2F63'],
  ['NZXT CAM','NZXT.CAM',null,['NZXT CAM'],'NZ','#3F3F46']];
 function appTile(logo,text,color){return logo?`<span class="logo-tile" style="width:40px;height:40px"><img src="${esc(logo)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain"></span>`:`<span class="logo-tile" style="width:40px;height:40px;background:${color||'#232836'};color:#F5EFE8;font-weight:700">${esc(text||'?')}</span>`}
-$('#apps-grid').innerHTML=APPS.map(([n,id,logo,,tile,color],i)=>`<div class="card" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${appTile(logo,tile,color)}<span class="grow t" style="line-height:1.25">${esc(n)}</span><span class="pill" id="st-${i}" style="background:#1E1E21;flex:none">…</span></div><div style="display:flex;gap:10px"><button class="btn bp" data-ins="${i}" style="flex:1;height:38px">Download &amp; Install</button><button class="btn bs" data-un="${i}" style="flex:1;height:38px" ${id?'':'disabled title="Uninstall from Windows Settings"'}>Uninstall</button></div></div>`).join('');
+$('#apps-grid').innerHTML=APPS.map(([n,id,logo,,tile,color],i)=>`<div class="card" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${appTile(logo,tile,color)}<span class="grow t" style="line-height:1.25">${esc(n)}</span><span class="pill" id="st-${i}" style="background:#1E1E21;flex:none">…</span></div><div style="display:flex;gap:10px"><button class="btn bp" data-ins="${i}" style="flex:1;height:38px">Download &amp; Install</button><button class="btn bs" data-un="${i}" style="flex:1;height:38px" ${id?'':'disabled title="Uninstall from Windows Settings"'}>Uninstall</button></div><div class="app-prog" id="app-prog-${i}"><div class="bar2"><i></i></div><span class="mut" data-app-pct>0 MB</span><button class="btn bs" data-app-cancel="${i}" style="height:34px">Cancel</button></div></div>`).join('');
 let appFolder=load('nx_app_folder','');
 async function showAppFolder(){if(!appFolder){try{appFolder=await call('get_download_dir')}catch{appFolder=''}}
  $('#apps-folder').textContent='Downloads to: '+(appFolder||'Downloads folder')}
@@ -500,19 +602,28 @@ async function refreshInstalled(){let list=[];try{list=await call('apps_installe
  APPS.forEach((a,i)=>{const on=!!list[i];$('#st-'+i).textContent=on?'Installed':'Not installed';
   const ub=$(`[data-un="${i}"]`);if(ub&&a[1])ub.disabled=!on})}
 refreshInstalled();
+listen?.('app-progress',ev=>{const p=ev.payload;if(!p)return;
+ const i=APPS.findIndex(a=>(a[1]||'hdsentinel')===p.id);if(i<0)return;
+ const pct=$(`#app-prog-${i} [data-app-pct]`);
+ if(pct)pct.textContent=(p.mb||0).toFixed(1)+' MB · '+(p.mbps||0).toFixed(1)+' Mbps'});
 $('#apps-grid').addEventListener('click',async e=>{
+ const cancel=e.target.closest('[data-app-cancel]');
+ if(cancel){const app=APPS[+cancel.dataset.appCancel];
+  try{await call('cancel_app_download',{id:app[1]||'hdsentinel'})}catch(x){fail(x)}return}
  const ins=e.target.closest('[data-ins]'),un=e.target.closest('[data-un]');if(!ins&&!un)return;
  const b=ins||un,i=+(ins?ins.dataset.ins:un.dataset.un),app=APPS[i];
  const was=b.textContent;b.disabled=true;
+ const prog=$('#app-prog-'+i);
  try{
-  if(ins){b.textContent='Downloading…';
+  if(ins){b.textContent='Downloading…';if(prog)prog.style.display='flex';
    if(!appFolder)await showAppFolder();
    const file=app[1]?await call('download_app',{id:app[1],folder:appFolder})
                     :await call('download_hdsentinel',{folder:appFolder});
    toast(app[0]+' setup opened ('+file+') — install it there')}
   else{b.textContent='Uninstalling…';
    await call('winget_uninstall',{id:app[1]});toast(app[0]+' uninstalled')}}
- catch(x){fail(x)}
+ catch(x){if(String(x)==='cancelled')toast(app[0]+' download cancelled');else fail(x)}
+ if(prog)prog.style.display='none';
  b.disabled=false;b.textContent=was;refreshInstalled()});
 
 /* drivers */
@@ -536,38 +647,48 @@ $('#drv-detect').onclick=async()=>{try{const n=await call('detect_gpu');$('#gpu-
   const series=vendor==='NVIDIA'?GPUS.NVIDIA.find(x=>x.includes(num.slice(0,2))):GPUS.AMD.find(x=>x.includes(num[0]+'000'));
   if(series){$('#gpu-sel').value=series;await refreshModels();const opt=[...$('#gpu-model').options].find(o=>o.text.toLowerCase().includes(num.toLowerCase()));if(opt)$('#gpu-model').value=opt.value}}}
  catch(e){fail(e)}};
-listen?.('driver-progress',ev=>{const p=ev.payload;if(!p)return;$('#drv-bar').style.width=(p.total?p.got/p.total*100:0)+'%';if(p.done)$('#drv-status').textContent='Download complete — installing…'});
+listen?.('driver-progress',ev=>{const p=ev.payload;if(!p)return;
+ $('#drv-bar').style.width=(p.total?p.got/p.total*100:0)+'%';
+ if(p.cancelled){$('#drv-status').textContent='Download cancelled.';return}
+ if(p.done)$('#drv-status').textContent='Download complete — installing…';
+ else if(p.total)$('#drv-status').textContent='Downloading driver… '+Math.round(p.got/p.total*100)+'% · '+(p.mbps||0).toFixed(1)+' Mbps'});
 /* driver download: pause/resume + pick the download folder (v0.6.0) */
 let drvBusy=false,drvPaused=false,drvFile=null,drvFolder=null;
 $('#drv-browse').onclick=async()=>{try{const d=await call('pick_driver_folder');if(d){drvFolder=d;$('#drv-folder').textContent='Downloads to: '+d}}catch(e){fail(e)}};
-async function installDownloaded(file){$('#drv-pause').style.display='none';$('#drv-status').textContent='Installing driver — this takes a few minutes…';const done=await call('install_driver',{path:file,vendor});$('#drv-status').textContent=done;toast(done)}
+async function installDownloaded(file){$('#drv-pause').style.display='none';$('#drv-cancel').style.display='none';$('#drv-status').textContent='Installing driver — this takes a few minutes…';const done=await call('install_driver',{path:file,vendor});$('#drv-status').textContent=done;toast(done)}
+$('#drv-cancel').onclick=async()=>{try{await call('cancel_driver_download');
+ $('#drv-status').textContent='Cancelling…';
+ if(drvPaused){drvPaused=false;drvBusy=false;$('#drv-pause').style.display='none';$('#drv-cancel').style.display='none';$('#drv-bar').style.width='0%';$('#drv-status').textContent='Download cancelled.'}}
+ catch(e){fail(e)}};
 $('#drv-pause').onclick=async()=>{
  if(drvPaused){
   if(!drvFile)return;
   drvPaused=false;$('#drv-pause').textContent='Pause';$('#drv-status').textContent='Resuming download…';drvBusy=true;
   try{const r=await call('resume_driver_download');
+   if(r.cancelled){$('#drv-status').textContent='Download cancelled.';$('#drv-bar').style.width='0%';$('#drv-pause').style.display='none';$('#drv-cancel').style.display='none';drvBusy=false;return}
    if(r.paused){drvPaused=true;$('#drv-pause').textContent='Resume';$('#drv-status').textContent='Paused at '+fmt(r.downloaded)+(r.total?' of '+fmt(r.total):'');drvBusy=false;return}
    drvFile=r.path;await installDownloaded(r.path)}
   catch(e){$('#drv-status').textContent='Driver install failed: '+e;fail(e)}
   drvBusy=false;$('#drv-go').textContent='Download & Install driver'}
  else{try{await call('pause_driver_download')}catch(e){fail(e)}}};
 $('#drv-go').onclick=async()=>{if(drvBusy)return;const s=$('#gpu-sel').value,m=$('#gpu-model').value;if(!m){toast('Pick a GPU model first');return}
- drvBusy=true;drvPaused=false;const b=$('#drv-go');b.textContent='Working…';$('#drv-bar').style.width='0%';$('#drv-pause').style.display='';$('#drv-pause').textContent='Pause';
+ drvBusy=true;drvPaused=false;const b=$('#drv-go');b.textContent='Working…';$('#drv-bar').style.width='0%';$('#drv-pause').style.display='';$('#drv-pause').textContent='Pause';$('#drv-cancel').style.display='';
  try{$('#drv-status').textContent='Finding the latest driver…';
   const info=vendor==='NVIDIA'?await call('nvidia_driver',{series:s,pfid:m,notebook}):await call('amd_driver',{series:s,model:m});
   $('#drv-status').textContent=`Downloading ${vendor} driver ${info.version}…`;
   const r=await call('download_driver',{url:info.url,filename:(vendor==='NVIDIA'?`nvidia-driver-${info.version}.exe`:`amd-driver-${info.version}.exe`),dest_dir:drvFolder});
-  if(r.paused){drvFile=r.path;drvPaused=true;$('#drv-pause').textContent='Resume';$('#drv-status').textContent='Paused at '+fmt(r.downloaded)+(r.total?' of '+fmt(r.total):'');drvBusy=false;b.textContent='Download & Install driver';return}
-  drvFile=r.path;await installDownloaded(r.path)}
+  if(r.cancelled){$('#drv-status').textContent='Download cancelled.';$('#drv-bar').style.width='0%'}
+  else if(r.paused){drvFile=r.path;drvPaused=true;$('#drv-pause').textContent='Resume';$('#drv-status').textContent='Paused at '+fmt(r.downloaded)+(r.total?' of '+fmt(r.total):'');drvBusy=false;b.textContent='Download & Install driver';return}
+  else{drvFile=r.path;await installDownloaded(r.path)}}
  catch(e){$('#drv-status').textContent='Driver install failed: '+e;fail(e)}
- drvBusy=false;b.textContent='Download & Install driver';$('#drv-pause').style.display='none'};
+ drvBusy=false;b.textContent='Download & Install driver';$('#drv-pause').style.display='none';$('#drv-cancel').style.display='none'};
 
 /* downloader: HTTP + torrents (librqbit engine) */
 const dlKind={};
 const upd=(id,pct,txt)=>{const r=$('#dl-'+id);if(!r)return;const bar=$('i',r);if(bar)bar.style.width=pct+'%';const m=$('.mut',r);if(m)m.textContent=txt};
 function addDl(id,name,txt,kind){const box=$('#dl-rows');if(!box.dataset.has){box.innerHTML='';box.dataset.has=1}
  const d=document.createElement('div');d.className='row';d.id='dl-'+id;
- d.innerHTML='<div class="grow"><div class="t"></div><div class="mut"></div><div class="bar2" style="margin-top:8px"><i style="width:0"></i></div></div><div style="display:flex;gap:8px"><button class="btn bs" data-dl-act="pause" style="height:38px">Pause</button><button class="btn bs" data-dl-act="cancel" style="height:38px">Remove</button></div>';
+ d.innerHTML='<div class="grow"><div class="t"></div><div class="mut"></div><div class="bar2" style="margin-top:8px"><i style="width:0"></i></div></div><div style="display:flex;gap:8px"><button class="btn bs" data-dl-act="pause" style="height:38px">Pause</button><button class="btn bs" data-dl-act="cancel" style="height:38px">Cancel</button></div>';
  $('.t',d).textContent=name;$('.mut',d).textContent=txt;box.prepend(d);if(kind)dlKind[id]=kind}
 function dlRowDone(id,txt){const r=$('#dl-'+id);if(!r)return;r.querySelectorAll('[data-dl-act]').forEach(b=>b.disabled=true);if(txt)upd(id,100,txt)}
 async function dlAct(act,id){const kind=dlKind[id];if(!kind)return;
@@ -578,7 +699,7 @@ async function dlAct(act,id){const kind=dlKind[id];if(!kind)return;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-dl-act]');if(!b)return;
  const row=b.closest('.row');if(!row)return;const id=row.id.slice(3);
  if(b.dataset.dlAct==='pause'){const pausing=b.textContent.trim()==='Pause';
-  dlAct(pausing?'pause':'resume',id).then(()=>{b.textContent=pausing?'Resume':'Pause';if(!pausing)upd(id,0,'Resuming…');else upd(id,0,'Paused')})}
+  dlAct(pausing?'pause':'resume',id).then(()=>{b.textContent=pausing?'Resume':'Pause'})}
  else dlAct('cancel',id)});
 $('#dl-add').onclick=async()=>{const u=$('#dl-url').value.trim();if(!u)return;$('#dl-url').value='';
  if(u.startsWith('magnet:')||/\.torrent(\?|$)/i.test(u.split('?')[0])){
@@ -595,8 +716,18 @@ $('#dl-pick-file').onclick=async()=>{try{const p=await call('pick_torrent_file')
  catch(e){upd(tmp,0,'Failed: '+e)}}catch(e){fail(e)}};
 $('#dl-pick-dir').onclick=async()=>{try{$('#dl-dir').textContent=await call('pick_download_dir')}catch(e){fail(e)}};
 call('get_download_dir').then(d=>{$('#dl-dir').textContent=d}).catch(()=>{});
-listen?.('dl-progress',ev=>{const {id,got,total,bps}=ev.payload;upd(id,total?got/total*100:0,fmt(got)+(total?' / '+fmt(total):'')+' · '+fmt(bps)+'/s');
- if(total>0&&got>=total)dlRowDone(id,'Complete · '+fmt(total))});
+listen?.('dl-progress',ev=>{const p=ev.payload;if(!p)return;
+ const {id,got,total,bps}=p;
+ const row=$('#dl-'+id);
+ if(row&&p.name){const t=$('.t',row);if(t&&p.name!=='magnet download')t.textContent=p.name}
+ const mbps=(bps*8/1e6).toFixed(1);
+ if(p.error){upd(id,total?got/total*100:0,p.error);return}
+ if(p.status==='complete'||p.status==='seeding'||(total>0&&got>=total)){dlRowDone(id,'Complete · '+fmt(total));return}
+ if(p.status==='paused'){upd(id,total?got/total*100:0,'Paused · '+fmt(got)+(total?' / '+fmt(total):''));return}
+ const peers=p.peers!=null?' · '+p.peers+' peers':'';
+ const eta=p.eta?' · '+Math.ceil(p.eta/60)+' min left':'';
+ const waiting=total===0?'Connecting to peers…'+peers:fmt(got)+' / '+fmt(total)+' · '+mbps+' Mbps'+peers+eta;
+ upd(id,total?got/total*100:0,waiting)});
 
 /* self-updater: GitHub releases, changed files only */
 let updInfo=null,updBusy=false;

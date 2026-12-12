@@ -216,9 +216,14 @@ pub async fn torrent_add(
     let engine = torrent.engine(&app).await?;
     let base = dir.get();
     if input.starts_with("magnet:?") {
-        let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "magnet download".into());
+        // The magnet's dn= is the display name websites embed; use it for
+        // the row and the destination folder so magnets don't collide.
+        let name = name
+            .filter(|n| !n.trim().is_empty())
+            .or_else(|| magnet_display_name(&input))
+            .unwrap_or_else(|| "magnet download".into());
         let dest = dest_for(&base, &name);
-        let id = engine.add_torrent(&name, &input, &dest)?;
+        let id = engine.add_torrent(&name, &input, &dest).await?;
         return Ok(TorrentAdded { id, name });
     }
     if input.starts_with("https://") || input.starts_with("http://") {
@@ -240,7 +245,7 @@ pub async fn torrent_add(
         let name = if name.is_empty() { "torrent download".into() } else { name };
         let bytes = fetch_torrent_bytes(&input).await?;
         let dest = dest_for(&base, &name);
-        let id = engine.add_torrent_bytes(&name, &bytes, &dest)?;
+        let id = engine.add_torrent_bytes(&name, &bytes, &dest).await?;
         return Ok(TorrentAdded { id, name });
     }
     Err("not a magnet link or .torrent URL".into())
@@ -265,7 +270,7 @@ pub async fn torrent_add_file(
     let bytes = decode_torrent_bytes(&bytes)?;
     let engine = torrent.engine(&app).await?;
     let dest = dest_for(&dir.get(), &name);
-    let id = engine.add_torrent_bytes(&name, &bytes, &dest)?;
+    let id = engine.add_torrent_bytes(&name, &bytes, &dest).await?;
     Ok(TorrentAdded { id, name })
 }
 
@@ -278,12 +283,12 @@ async fn started_engine(torrent: &State<'_, TorrentState>) -> Result<Arc<crate::
 
 #[tauri::command]
 pub async fn torrent_pause(id: String, torrent: State<'_, TorrentState>) -> Result<(), String> {
-    started_engine(&torrent).await?.pause(&id)
+    started_engine(&torrent).await?.pause(&id).await
 }
 
 #[tauri::command]
 pub async fn torrent_resume(id: String, torrent: State<'_, TorrentState>) -> Result<(), String> {
-    started_engine(&torrent).await?.resume(&id)
+    started_engine(&torrent).await?.resume(&id).await
 }
 
 #[tauri::command]
@@ -292,10 +297,69 @@ pub async fn torrent_remove(
     delete_files: bool,
     torrent: State<'_, TorrentState>,
 ) -> Result<(), String> {
-    started_engine(&torrent).await?.remove(&id, delete_files)
+    started_engine(&torrent).await?.remove(&id, delete_files).await
 }
 
 #[tauri::command]
 pub async fn torrent_list(torrent: State<'_, TorrentState>) -> Result<Vec<DownloadProgress>, String> {
     Ok(torrent.list_progress().await)
+}
+
+/// The dn= display name inside a magnet link, percent-decoded.
+fn magnet_display_name(magnet: &str) -> Option<String> {
+    let query = magnet.split('?').nth(1)?;
+    for pair in query.split('&') {
+        if let Some(v) = pair.strip_prefix("dn=") {
+            let decoded = percent_decode(v);
+            let trimmed = decoded.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or("");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(b) => {
+                        out.push(b);
+                        i += 3;
+                    }
+                    Err(_) => {
+                        out.push(bytes[i]);
+                        i += 1;
+                    }
+                }
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn magnet_dn_is_decoded() {
+        let m = "magnet:?xt=urn:btih:ABC123&dn=Grand+Theft%20Auto%20IV&tr=udp%3A%2F%2Ftracker.example%3A1337";
+        assert_eq!(magnet_display_name(m).as_deref(), Some("Grand Theft Auto IV"));
+        assert_eq!(magnet_display_name("magnet:?xt=urn:btih:ABC123"), None);
+    }
 }
