@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "NEXORA X Downloader",
+  "version": "1.0.0",
+  "description": "Send Chrome downloads and links straight to the NEXORA X app.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0o80ewOODLZ6KJdVs3XmyZyWbMRSVF5JbDt0rmX76AQKciHZAA8YoeZb/WG0/7sXJXNkpTEEsItCnRyOcktk8RWzUZ1FH/dBqAvi252G/3XkoxZbkrhtyN7UZAdik3c4Veqx4IxugNgvxeXXmBXa7OhFfc47gl6kZBrYm4UvmixzcYdeBx9wbByLE85nfBw+CEJgzqAvsxjm67uJr7YMc5zogq7EyjtMLjRrqxmNckyjYMt1moPOME6cJE+E2UcBTpXgB1QyO9ttoRQZzW9HxFPuv1bQaAqoocMmdgIFbORsE83wlITZIg2H7ossGAEZWqW2X+fgibxqGT5xfrXPCwIDAQAB",
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "nativeMessaging",
+    "cookies",
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "NEXORA X Downloader",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "16": "icon.png",
+    "32": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

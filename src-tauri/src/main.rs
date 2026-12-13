@@ -8,6 +8,7 @@
 //! .exe — no store client is ever opened to launch one. Store data is
 //! read-only: cover-art images and the Deals & Free Games feeds.
 
+mod browser;
 mod covers;
 mod debloat;
 mod deals;
@@ -37,7 +38,24 @@ use tauri::Manager;
 use torrent::TorrentState;
 
 fn main() {
+    // Chrome native messaging host mode (see browser.rs).
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--native-host") {
+        browser::run_native_host();
+        return;
+    }
     tauri::Builder::default()
+        // Single instance: magnet clicks / extension links forward to
+        // the running app instead of spawning a second copy.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(payload) = browser::payload_from_args(&argv) {
+                browser::deliver(app, payload);
+            } else if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_data = app
@@ -55,6 +73,13 @@ fn main() {
             app.manage(TorrentState::new(app_data.join("torrent-session")));
             app.manage(DownloadDir(Mutex::new(util::default_download_dir())));
             app.manage(HttpState(Mutex::new(std::collections::HashMap::new())));
+            app.manage(browser::PendingLinks::default());
+            // Magnet links clicked in Chrome open in NEXORA X.
+            browser::register_magnet_handler();
+            // Cold start from a magnet click / extension link.
+            if let Some(payload) = browser::payload_from_args(&std::env::args().collect::<Vec<_>>()) {
+                app.state::<browser::PendingLinks>().push(payload);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -124,6 +149,9 @@ fn main() {
             downloader::torrent_resume,
             downloader::torrent_remove,
             downloader::torrent_list,
+            // browser integration (magnet handler + Chrome extension)
+            browser::take_pending_links,
+            browser::install_chrome_extension,
             // self-updater (GitHub releases, changed files only)
             updater::get_app_version,
             updater::check_for_updates,

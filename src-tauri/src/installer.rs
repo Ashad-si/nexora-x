@@ -159,6 +159,33 @@ fn new_files_bytes(dir: &std::path::Path, before: &HashSet<std::path::PathBuf>) 
 /// always the vendor's latest), with a live progress bar and Cancel,
 /// then open the setup for the user to install manually. Returns the
 /// setup file name.
+/// Open a downloaded setup the way double-clicking it would: exe runs
+/// directly, msi goes through Windows Installer, msix/appx through the
+/// shell. Always visible — the user installs it themselves.
+fn open_setup(setup: &std::path::Path) -> std::io::Result<()> {
+    let ext = setup
+        .extension()
+        .map(|x| x.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let mut cmd = match ext.as_str() {
+        "msi" => {
+            let mut c = std::process::Command::new("msiexec");
+            c.arg("/i").arg(setup);
+            c
+        }
+        "msix" | "appx" => {
+            let mut c = std::process::Command::new("explorer");
+            c.arg(setup);
+            c
+        }
+        _ => std::process::Command::new(setup),
+    };
+    if let Some(parent) = setup.parent() {
+        cmd.current_dir(parent);
+    }
+    cmd.spawn().map(|_| ())
+}
+
 #[tauri::command]
 pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<String, String> {
     if !valid_id(&id) {
@@ -236,19 +263,38 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
             emit_app(&app2, &id2, 0.0, 0.0, true, false, false);
             return Err(format!("winget download failed (exit {})", status.code().unwrap_or(-1)));
         }
-        // The setup is the newest .exe/.msi that appeared (winget also
-        // drops a .yaml manifest beside it — not an installer).
+        // The setup is the newest installer file winget produced. A file
+        // that already existed from an earlier attempt counts too when
+        // winget just rewrote it (modified during this download) —
+        // requiring a brand-new path meant the setup was never opened
+        // on retry. winget also drops a .yaml manifest — not an installer.
+        let started_sys = std::time::SystemTime::now()
+            .checked_sub(started.elapsed() + std::time::Duration::from_secs(2))
+            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
         let mut setups: Vec<_> = std::fs::read_dir(&dir)
             .map_err(|e| e.to_string())?
             .flatten()
             .map(|e| e.path())
             .filter(|p| {
-                !before.contains(p)
-                    && p.extension()
-                        .map(|x| {
-                            x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("msi")
-                        })
-                        .unwrap_or(false)
+                let is_installer = p
+                    .extension()
+                    .map(|x| {
+                        x.eq_ignore_ascii_case("exe")
+                            || x.eq_ignore_ascii_case("msi")
+                            || x.eq_ignore_ascii_case("msix")
+                            || x.eq_ignore_ascii_case("appx")
+                    })
+                    .unwrap_or(false);
+                if !is_installer {
+                    return false;
+                }
+                if !before.contains(p) {
+                    return true;
+                }
+                std::fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .map(|t| t >= started_sys)
+                    .unwrap_or(false)
             })
             .collect();
         setups.sort_by_key(|p| {
@@ -274,9 +320,8 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
             true,
             false,
         );
-        // Open the setup visibly; the user installs it themselves.
-        std::process::Command::new(&setup)
-            .spawn()
+        // Open the setup automatically; the user installs it themselves.
+        open_setup(&setup)
             .map_err(|e| format!("downloaded {name}, but could not open it: {e}"))?;
         Ok(name)
     })
@@ -375,8 +420,7 @@ pub async fn download_hdsentinel(app: AppHandle, folder: String) -> Result<Strin
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        std::process::Command::new(&setup)
-            .spawn()
+        open_setup(&setup)
             .map_err(|e| format!("downloaded {name}, but could not open it: {e}"))?;
         Ok(name)
     })

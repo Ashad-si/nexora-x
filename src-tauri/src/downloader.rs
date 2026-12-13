@@ -103,6 +103,9 @@ pub async fn http_download(
     app: AppHandle,
     id: String,
     url: String,
+    filename: Option<String>,
+    referrer: Option<String>,
+    cookie: Option<String>,
     dir: State<'_, DownloadDir>,
     http: State<'_, HttpState>,
 ) -> Result<String, String> {
@@ -115,27 +118,95 @@ pub async fn http_download(
     });
     http.0.lock().unwrap().insert(id.clone(), flags.clone());
 
-    let out = http_download_inner(&app, &id, &url, &dir.get(), &flags).await;
+    let opts = HttpOpts { filename, referrer, cookie };
+    let out = http_download_inner(&app, &id, &url, &opts, &dir.get(), &flags).await;
     http.0.lock().unwrap().remove(&id);
     out
+}
+
+/// Extra request details, mainly from the Chrome extension: the real
+/// filename, plus referrer/cookies so downloads behind a login work.
+#[derive(Default)]
+pub struct HttpOpts {
+    pub filename: Option<String>,
+    pub referrer: Option<String>,
+    pub cookie: Option<String>,
+}
+
+/// Filename from a Content-Disposition header, if present.
+fn disposition_filename(header: &str) -> Option<String> {
+    for part in header.split(';') {
+        let part = part.trim();
+        if let Some(v) = part.strip_prefix("filename*=") {
+            // RFC 5987: UTF-8''percent-encoded
+            let v = v.trim_matches('"');
+            let enc = v.rsplit('\'').next().unwrap_or(v);
+            let decoded = percent_decode(enc);
+            if !decoded.is_empty() {
+                return Some(decoded);
+            }
+        }
+        if let Some(v) = part.strip_prefix("filename=") {
+            let v = v.trim_matches('"').trim();
+            if !v.is_empty() {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
 }
 
 async fn http_download_inner(
     app: &AppHandle,
     id: &str,
     url: &str,
+    opts: &HttpOpts,
     dir: &PathBuf,
     flags: &HttpDl,
 ) -> Result<String, String> {
-    let resp = reqwest::get(url)
+    // No total timeout: big files take longer than any fixed limit.
+    // Only the connection itself is time-boxed.
+    let client = reqwest::Client::builder()
+        .user_agent("NEXORA-X/0.11.0 (https://github.com/Ashad-si/nexora-x)")
+        .connect_timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut req = client.get(url);
+    if let Some(r) = opts.referrer.as_deref().filter(|r| !r.is_empty()) {
+        req = req.header(reqwest::header::REFERER, r);
+    }
+    if let Some(c) = opts.cookie.as_deref().filter(|c| !c.is_empty()) {
+        req = req.header(reqwest::header::COOKIE, c);
+    }
+    let resp = req
+        .send()
         .await
         .map_err(|e| e.to_string())?
         .error_for_status()
         .map_err(|e| e.to_string())?;
     let total = resp.content_length().unwrap_or(0);
-    let raw = url.split('?').next().unwrap_or("").rsplit('/').next().unwrap_or("");
+    // Filename: extension-provided, then Content-Disposition, then URL.
+    let from_header = resp
+        .headers()
+        .get(reqwest::header::CONTENT_DISPOSITION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(disposition_filename);
+    let raw = opts
+        .filename
+        .clone()
+        .filter(|f| !f.trim().is_empty())
+        .or(from_header)
+        .unwrap_or_else(|| {
+            url.split('?')
+                .next()
+                .unwrap_or("")
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .to_string()
+        });
     let _ = std::fs::create_dir_all(dir);
-    let path = dir.join(safe_name(raw));
+    let path = dir.join(safe_name(&raw));
     let mut f = tokio::fs::File::create(&path).await.map_err(|e| e.to_string())?;
     let (mut got, start, mut last) = (0u64, Instant::now(), Instant::now());
     let mut stream = resp.bytes_stream();
