@@ -202,24 +202,25 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
         let before: HashSet<_> = std::fs::read_dir(&dir)
             .map(|rd| rd.flatten().map(|e| e.path()).collect())
             .unwrap_or_default();
+        // Microsoft Store ids (e.g. Movies & TV 9WZDNCRFJ3P2) are
+        // Store-licensed: `winget download` refuses them (exit
+        // -1978335114), so install them directly with winget instead
+        // of fetching a setup file.
+        let store_app = !id2.contains('.');
         let mut cmd = std::process::Command::new("winget");
-        cmd.args(["download", "--id", id2.as_str(), "-e"]);
-        // Microsoft Store ids (e.g. Movies & TV 9WZDNCRFJ3P2) live in
-        // the msstore source, not the default winget source.
-        if !id2.contains('.') {
-            cmd.args(["--source", "msstore"]);
+        if store_app {
+            cmd.args(["install", "--id", id2.as_str(), "-e", "--source", "msstore"]);
+        } else {
+            cmd.args(["download", "--id", id2.as_str(), "-e"]);
         }
-        cmd.args([
-            "--download-directory",
-            folder.as_str(),
-            "--accept-package-agreements",
-            "--accept-source-agreements",
-            "--disable-interactivity",
-        ])
+        cmd.args(["--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity"]);
+        if !store_app {
+            cmd.args(["--download-directory", folder.as_str()]);
+        }
         // Null stdio, never piped-and-unread: a full pipe buffer would
         // block winget mid-download (stuck at 0 MB forever).
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
+        cmd.stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -263,7 +264,15 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
         };
         if !status.success() {
             emit_app(&app2, &id2, 0.0, 0.0, true, false, false);
-            return Err(format!("winget download failed (exit {})", status.code().unwrap_or(-1)));
+            return Err(format!(
+                "winget {} failed (exit {})",
+                if store_app { "install" } else { "download" },
+                status.code().unwrap_or(-1)
+            ));
+        }
+        if store_app {
+            emit_app(&app2, &id2, 0.0, 0.0, true, true, false);
+            return Ok("installed".into());
         }
         // The setup is the newest installer file winget produced. A file
         // that already existed from an earlier attempt counts too when

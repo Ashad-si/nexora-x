@@ -588,7 +588,7 @@ $('#tu-scan').onclick=async()=>{const prog=$('#junk-prog');prog.style.display='f
  try{$('#junk-rows').innerHTML=(await call('scan_junk')).map(j=>`<div class="row"><div class="grow t">${esc(j.name)}</div><div class="mut">${fmt(j.bytes)}</div></div>`).join('')}
  catch(e){fail(e)}
  setTimeout(()=>{prog.style.display='none'},500)};
-$('#tu-clean').onclick=async()=>{try{toast('Freed '+fmt(await call('clean_temp')));$('#tu-scan').click()}catch(e){fail(e)}};
+$('#tu-clean').onclick=async()=>{try{const freed=await call('clean_temp');toast('Junk files cleaned — freed '+fmt(freed));$('#junk-rows').innerHTML='<div style="color:#4ADE80;font-weight:700">Junk files cleaned — freed '+fmt(freed)+'</div>';setTimeout(()=>$('#tu-scan').click(),2500)}catch(e){fail(e)}};
 $('#su-load').onclick=async()=>{try{let l=await call('get_startup');if(!Array.isArray(l))l=[l];
  $('#startup-rows').innerHTML=l.map((s,i)=>`<div class="row">${rowIcon(s.Icon,s.Name)}<div class="grow" style="min-width:0"><div class="t">${esc(s.Name)}</div><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px" title="${esc(s.Command)}">${esc(s.Command)}</div></div><input type="checkbox" class="sw" data-su="${i}" ${s.Enabled?'checked':''} aria-label="Toggle ${esc(s.Name)}"></div>`).join('')||'None found.';
  $$('#startup-rows [data-su]').forEach(sw=>sw.onchange=async()=>{const s=l[+sw.dataset.su];try{await call('set_startup_enabled',{name:s.Name,location:s.Location,enabled:sw.checked});toast(s.Name+(sw.checked?' enabled':' disabled'))}catch(e){sw.checked=!sw.checked;fail(e)}})}catch(e){fail(e)}};
@@ -745,7 +745,7 @@ $('#apps-grid').addEventListener('click',async e=>{
    if(!appFolder)await showAppFolder();
    const file=app[1]?await call('download_app',{id:app[1],folder:appFolder})
                     :await call('download_hdsentinel',{folder:appFolder});
-   toast(app[0]+' setup opened ('+file+') — install it there')}
+   if(file==='installed'){toast(app[0]+' installed');refreshInstalled()}else toast(app[0]+' setup opened ('+file+') — install it there')}
   else{b.textContent='Uninstalling…';
    await call('winget_uninstall',{id:app[1]});toast(app[0]+' uninstalled')}}
  catch(x){if(String(x)==='cancelled')toast(app[0]+' download cancelled');else fail(x)}
