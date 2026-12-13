@@ -157,7 +157,10 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 
 /* PS4-style library: hero art + horizontal tile row */
 .ps4{position:relative;border-radius:20px;overflow:hidden;border:1px solid #26262A;background:#101012;min-height:520px;display:flex;flex-direction:column;justify-content:flex-end}
-.ps4-bg{position:absolute;inset:0;background-size:cover;background-position:center 22%;filter:saturate(1.05)}
+.ps4-bg{position:absolute;inset:-4%;background-size:cover;background-position:center 22%;filter:saturate(1.05);transition:opacity .55s ease,transform .8s cubic-bezier(.22,.8,.24,1)}
+.ps4-bg.b{opacity:0}
+.ps4-hero .ps4-title,.ps4-hero .ps4-meta{transition:opacity .35s ease,transform .45s cubic-bezier(.22,.8,.24,1)}
+.ps4-hero.swap .ps4-title,.ps4-hero.swap .ps4-meta{opacity:0;transform:translateX(26px)}
 .ps4-bg:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,10,11,.18) 0%,rgba(10,10,11,.05) 34%,rgba(10,10,11,.88) 74%,#0A0A0B 100%)}
 .ps4-hero{position:relative;padding:26px 34px 6px}
 .ps4-k{letter-spacing:.32em;font-size:11px;color:#FFC9A8;font-weight:700}
@@ -166,9 +169,9 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 .ps4-actions{display:flex;gap:10px;align-items:center}
 .ps4-play{background:#fff;color:#111;border:0;border-radius:99px;padding:12px 34px;font-weight:800;font-size:15px;cursor:pointer}
 .ps4-play:hover{background:#FFB01F}
-.ps4-row{position:relative;display:flex;gap:14px;padding:22px 34px 30px;overflow-x:auto;scrollbar-width:none;align-items:flex-end}
+.ps4-row{position:relative;display:flex;gap:14px;padding:22px 34px 30px;overflow-x:auto;scrollbar-width:none;align-items:flex-end;transition:transform .5s cubic-bezier(.22,.8,.24,1)}
 .ps4-row::-webkit-scrollbar{display:none}
-.ps4-tile{flex:none;width:104px;height:104px;border-radius:14px;overflow:hidden;position:relative;cursor:pointer;border:2px solid transparent;opacity:.72;transition:all .22s ease;background:#1a1a1d}
+.ps4-tile{flex:none;width:104px;height:104px;border-radius:14px;overflow:hidden;position:relative;cursor:pointer;border:2px solid transparent;opacity:.72;transition:all .42s cubic-bezier(.22,.8,.24,1);background:#1a1a1d}
 .ps4-tile img{width:100%;height:100%;object-fit:cover;display:block}
 .ps4-tile .nm{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 6px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(180deg,transparent,rgba(0,0,0,.85))}
 .ps4-tile:hover{opacity:.95;transform:translateY(-3px)}
@@ -393,31 +396,63 @@ function coverImg(g,land){
   return `<div class="cover${land?' land':''}"><img src="${esc(url)}" alt="" loading="lazy" onerror="coverFallback(this,'${hdr}')"></div>`}
  return `<div class="cover${land?' land':''}" style="background:${art(g.name)}"></div>`}
 function gameCard(g,i){return `<div class="card gcard"><button class="rm-btn" data-remove="${i}" aria-label="Remove ${esc(g.name)}" title="Remove from library">×</button>${coverImg(g)}<div class="t">${esc(g.name)}</div><div class="mut">${fmtPlay(g)}</div>${g.exe?`<button class="btn bp" data-play="${i}" style="height:38px">Play</button>`:`<button class="btn bs" disabled style="height:38px">No exe — add from folder</button>`}</div>`}
-let libSel=0;
+let libSel=0,libBuiltFor=-1,libBgFlip=false;
 function libCover(g){return g.id?covers[g.id]:(g.cover||null)}
 function libHero(g){if(g.id?.startsWith('steam:'))return `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.id.slice(6)}/library_hero.jpg`;return libCover(g)}
-function renderLibrary(){const box=$('#lib-ps4');if(!box)return;
- if(!games.length){box.innerHTML='<div class="ps4"><div class="ps4-empty"><div class="t" style="font-size:22px;color:#fff;margin-bottom:6px">Your library is empty</div>Click Add game and pick a game folder — it will show up here PS4-style.</div></div>';return}
+function playGame(g){if(!g)return;if(g.exe){call('track_game',{id:gameKey(g),exe:g.exe}).catch(()=>{});call('launch_exe',{path:g.exe}).catch(fail)}else toast('This game has no exe yet — add it again from its folder.')}
+function renderLibrary(dir){const box=$('#lib-ps4');if(!box)return;
+ if(!games.length){libBuiltFor=-1;box.innerHTML='<div class="ps4"><div class="ps4-empty"><div class="t" style="font-size:22px;color:#fff;margin-bottom:6px">Your library is empty</div>Click Add game and pick a game folder — it will show up here PS4-style.</div></div>';return}
  if(libSel>=games.length)libSel=games.length-1;if(libSel<0)libSel=0;
- const g=games[libSel],hero=libHero(g),cover=libCover(g);
- const bg=hero?`background-image:url('${esc(hero)}')`:`background:${art(g.name)}`;
- box.innerHTML=`<div class="ps4"><div class="ps4-bg" style="${bg}"></div>
-  <div class="ps4-hero"><div class="ps4-k">LIBRARY</div><div class="ps4-title">${esc(g.name)}</div>
-  <div class="ps4-meta">${fmtPlay(g)}${g.exe?'':' · no exe — add it again from its folder'}</div>
-  <div class="ps4-actions">${g.exe?`<button class="ps4-play" data-play="${libSel}">▶&nbsp; Play</button>`:''}
-  <button class="btn bs" data-remove="${libSel}" style="height:44px">Remove</button></div></div>
+ const g=games[libSel];
+ if(libBuiltFor!==games.length){
+  libBuiltFor=games.length;
+  box.innerHTML=`<div class="ps4" id="ps4-stage"><div class="ps4-bg a"></div><div class="ps4-bg b"></div>
+  <div class="ps4-hero"><div class="ps4-k">LIBRARY</div><div class="ps4-title"></div>
+  <div class="ps4-meta"></div>
+  <div class="ps4-actions"><button class="ps4-play" id="ps4-play">▶&nbsp; Play</button>
+  <button class="btn bs" id="ps4-remove" style="height:44px">Remove</button></div></div>
   <div class="ps4-row">${games.map((x,i)=>{const c=libCover(x);
-   return `<div class="ps4-tile${i===libSel?' sel':''}" data-lib-sel="${i}" title="${esc(x.name)}" style="background:${art(x.name)}">${c?`<img src="${esc(c)}" alt="" loading="lazy" onerror="this.remove()">`:''}<div class="nm">${esc(x.name)}</div></div>`}).join('')}
+   return `<div class="ps4-tile" data-lib-sel="${i}" title="${esc(x.name)}" style="background:${art(x.name)}">${c?`<img src="${esc(c)}" alt="" loading="lazy" onerror="this.remove()">`:''}<div class="nm">${esc(x.name)}</div></div>`}).join('')}
    <div class="ps4-tile add" id="lib-add-tile" title="Add game">＋</div></div></div>`;
- const sel=$('.ps4-tile.sel',box);if(sel)sel.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'});
- const add=$('#lib-add-tile',box);if(add)add.onclick=()=>$('#lib-add').click()}
+  $('#lib-add-tile',box).onclick=e=>{e.stopPropagation();$('#lib-add').click()};
+  $('#ps4-play',box).onclick=e=>{e.stopPropagation();playGame(games[libSel])};
+  $('#ps4-remove',box).onclick=e=>{e.stopPropagation();const rm=games[libSel];
+   if(rm){games.splice(libSel,1);if(rm.id)delete covers[rm.id];store('nx_games',games);store('nx_covers',covers);
+    libBuiltFor=-1;renderLibrary();renderContinue();toast(rm.name+' removed from your library')}};
+  /* Click anywhere on the hero starts the selected game (PS4 style). */
+  $('#ps4-stage',box).onclick=e=>{if(e.target.closest('[data-lib-sel]')||e.target.closest('#lib-add-tile'))return;playGame(games[libSel])};
+ }
+ /* PS4 slide: background crossfades + drifts, title slides, tiles glide. */
+ const hero=libHero(g);
+ const layers=$$('.ps4-bg',box);
+ const front=layers[libBgFlip?1:0],back=layers[libBgFlip?0:1];
+ const bgVal=hero?`url('${hero}')`:'none';
+ if(back.dataset.bg!==bgVal){
+  back.style.backgroundImage=bgVal;back.dataset.bg=bgVal;
+  if(!hero)back.style.background=art(g.name);else back.style.background='';
+  back.style.transform=`translateX(${(dir||1)*-16}px) scale(1.03)`;
+  requestAnimationFrame(()=>{back.style.opacity='1';back.style.transform='translateX(0) scale(1.01)';
+   front.style.opacity='0';front.style.transform=`translateX(${(dir||1)*16}px) scale(1.03)`});
+  libBgFlip=!libBgFlip;
+ }
+ const heroEl=$('.ps4-hero',box);
+ heroEl.classList.add('swap');
+ setTimeout(()=>{$('.ps4-title',box).textContent=g.name;
+  $('.ps4-meta',box).textContent=fmtPlay(g)+(g.exe?'':' · no exe — add it again from its folder');
+  $('#ps4-play',box).style.display=g.exe?'':'none';
+  heroEl.classList.remove('swap')},dir?150:0);
+ const row=$('.ps4-row',box);
+ if(dir){row.style.transform=`translateX(${dir*-14}px)`;setTimeout(()=>row.style.transform='',60)}
+ $$('.ps4-tile[data-lib-sel]',box).forEach((t,i)=>t.classList.toggle('sel',i===libSel));
+ const sel=$('.ps4-tile.sel',box);if(sel)sel.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})}
 document.addEventListener('click',e=>{const t=e.target.closest('[data-lib-sel]');if(!t)return;
- const i=+t.dataset.libSel;if(i===libSel){const g=games[i];if(g?.exe){call('track_game',{id:gameKey(g),exe:g.exe}).catch(()=>{});call('launch_exe',{path:g.exe}).catch(fail)}}
- else{libSel=i;renderLibrary()}});
+ const i=+t.dataset.libSel;const dir=i>libSel?1:-1;
+ if(i!==libSel){libSel=i;renderLibrary(dir)}
+ playGame(games[i])});
 document.addEventListener('keydown',e=>{if(location.hash!=='#/library')return;
- if(e.key==='ArrowRight'){libSel=Math.min(libSel+1,games.length-1);renderLibrary()}
- if(e.key==='ArrowLeft'){libSel=Math.max(libSel-1,0);renderLibrary()}
- if(e.key==='Enter'&&games[libSel]?.exe){const g=games[libSel];call('track_game',{id:gameKey(g),exe:g.exe}).catch(()=>{});call('launch_exe',{path:g.exe}).catch(fail)}});
+ if(e.key==='ArrowRight'&&libSel<games.length-1){libSel++;renderLibrary(1)}
+ if(e.key==='ArrowLeft'&&libSel>0){libSel--;renderLibrary(-1)}
+ if(e.key==='Enter')playGame(games[libSel])});
 let flowIdx=0,flowTimer=null,flowGames=[];
 function flowShow(){const box=$('#continue-row');if(!box)return;
  const n=flowGames.length;if(!n)return;
