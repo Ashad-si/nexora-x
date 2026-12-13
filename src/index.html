@@ -213,8 +213,8 @@ select.inp{cursor:pointer}
 <div class="card" style="display:flex;flex-direction:column;gap:14px">
 <div style="font-weight:700;font-size:16px">Your PC</div>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-<div class="st"><div style="font-size:12px;color:#A39A90">CPU</div><div id="spec-cpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="cpu">—</span> · <span data-stat="cputemp">—</span></div></div>
-<div class="st"><div style="font-size:12px;color:#A39A90">GPU</div><div id="spec-gpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="gpu">—</span> · <span data-stat="temp">—</span></div></div>
+<div class="st"><div style="font-size:12px;color:#A39A90">CPU</div><div id="spec-cpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="cpu">—</span> · <span data-stat="cputemp">—</span> · <span data-stat="cpughz">—</span></div></div>
+<div class="st"><div style="font-size:12px;color:#A39A90">GPU</div><div id="spec-gpu" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="gpu">—</span> · <span data-stat="temp">—</span> · <span data-stat="gpumhz">—</span></div></div>
 <div class="st"><div style="font-size:12px;color:#A39A90">RAM</div><div id="spec-ram" style="font-weight:700;font-size:14px;margin-top:2px">Detecting…</div><div class="mut" style="font-size:13px;margin-top:2px"><span data-stat="ram">—</span> used</div></div>
 <div class="st"><div style="font-size:12px;color:#A39A90">Storage</div><div id="spec-storage" style="font-weight:700;font-size:14px;margin-top:2px">—</div><div class="mut" style="font-size:13px;margin-top:2px">games drive</div></div>
 </div>
@@ -306,7 +306,9 @@ async function refresh(){if(!invoke)return;try{const s=await call('get_stats');
  $('[data-stat=gpu]').textContent=Math.round(s.gpu)+'%';
  $('[data-stat=ram]').textContent=s.ram_used_gb.toFixed(1)+' / '+Math.round(s.ram_total_gb)+' GB';
  $('[data-stat=temp]').textContent=s.temp_c==null?'—':Math.round(s.temp_c)+'°C';
- const ct=$('[data-stat=cputemp]');if(ct)ct.textContent=s.cpu_temp_c==null?'—':Math.round(s.cpu_temp_c)+'°C'}catch(e){console.error(e)}}
+ const ct=$('[data-stat=cputemp]');if(ct)ct.textContent=s.cpu_temp_c==null?'—':Math.round(s.cpu_temp_c)+'°C';
+ const cg=$('[data-stat=cpughz]');if(cg)cg.textContent=s.cpu_ghz==null?'—':s.cpu_ghz.toFixed(2)+' GHz';
+ const gm=$('[data-stat=gpumhz]');if(gm)gm.textContent=s.gpu_mhz==null?'—':s.gpu_mhz+' MHz'}catch(e){console.error(e)}}
 /* detected PC specs: CPU / RAM MHz / GPU model, any hardware */
 async function loadSpecs(){try{const sp=await call('get_specs');if(!sp)return;
  const clean=n=>(n||'').replace(/\(R\)|\(TM\)|CPU\s*@.*$/g,'').replace(/\s+/g,' ').trim();
@@ -588,7 +590,7 @@ $('#tu-scan').onclick=async()=>{const prog=$('#junk-prog');prog.style.display='f
  try{$('#junk-rows').innerHTML=(await call('scan_junk')).map(j=>`<div class="row"><div class="grow t">${esc(j.name)}</div><div class="mut">${fmt(j.bytes)}</div></div>`).join('')}
  catch(e){fail(e)}
  setTimeout(()=>{prog.style.display='none'},500)};
-$('#tu-clean').onclick=async()=>{try{const freed=await call('clean_temp');toast('Junk files cleaned — freed '+fmt(freed));$('#junk-rows').innerHTML='<div style="color:#4ADE80;font-weight:700">Junk files cleaned — freed '+fmt(freed)+'</div>';setTimeout(()=>$('#tu-scan').click(),2500)}catch(e){fail(e)}};
+$('#tu-clean').onclick=async()=>{try{const freed=await call('clean_temp');toast('Junk files cleaned — freed '+fmt(freed));$('#junk-rows').innerHTML='<div style="color:#4ADE80;font-weight:700">Junk files cleaned — freed '+fmt(freed)+'</div>';/* no auto-rescan: user presses Scan when ready */}catch(e){fail(e)}};
 $('#su-load').onclick=async()=>{try{let l=await call('get_startup');if(!Array.isArray(l))l=[l];
  $('#startup-rows').innerHTML=l.map((s,i)=>`<div class="row">${rowIcon(s.Icon,s.Name)}<div class="grow" style="min-width:0"><div class="t">${esc(s.Name)}</div><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px" title="${esc(s.Command)}">${esc(s.Command)}</div></div><input type="checkbox" class="sw" data-su="${i}" ${s.Enabled?'checked':''} aria-label="Toggle ${esc(s.Name)}"></div>`).join('')||'None found.';
  $$('#startup-rows [data-su]').forEach(sw=>sw.onchange=async()=>{const s=l[+sw.dataset.su];try{await call('set_startup_enabled',{name:s.Name,location:s.Location,enabled:sw.checked});toast(s.Name+(sw.checked?' enabled':' disabled'))}catch(e){sw.checked=!sw.checked;fail(e)}})}catch(e){fail(e)}};
@@ -745,7 +747,7 @@ $('#apps-grid').addEventListener('click',async e=>{
    if(!appFolder)await showAppFolder();
    const file=app[1]?await call('download_app',{id:app[1],folder:appFolder})
                     :await call('download_hdsentinel',{folder:appFolder});
-   if(file==='installed'){toast(app[0]+' installed');refreshInstalled()}else toast(app[0]+' setup opened ('+file+') — install it there')}
+   if(file==='installed'){toast(app[0]+' installed');refreshInstalled()}else if(file==='store'){toast('Opened Microsoft Store — install '+app[0]+' there')}else toast(app[0]+' setup opened ('+file+') — install it there')}
   else{b.textContent='Uninstalling…';
    await call('winget_uninstall',{id:app[1]});toast(app[0]+' uninstalled')}}
  catch(x){if(String(x)==='cancelled')toast(app[0]+' download cancelled');else fail(x)}

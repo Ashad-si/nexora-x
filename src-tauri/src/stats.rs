@@ -27,6 +27,10 @@ pub struct Sample {
     /// CPU temperature in °C when the motherboard exposes a thermal
     /// zone to Windows; absent otherwise (the UI shows "—").
     pub cpu_temp_c: Option<f32>,
+    /// Live CPU clock in GHz (Processor Frequency counter).
+    pub cpu_ghz: Option<f32>,
+    /// Live GPU core clock in MHz (nvidia-smi).
+    pub gpu_mhz: Option<u32>,
     pub ram_used_gb: f32,
     pub ram_total_gb: f32,
 }
@@ -73,10 +77,15 @@ pub fn spawn_sampler(shared: Arc<Mutex<Sample>>) {
             next.ram_total_gb = total;
             // nvidia-smi takes ~100 ms; ask it every 5 s, not every tick.
             if ticks % 10 == 0 {
-                if let Some(t) = gpu_temp_nvidia_smi() {
-                    next.temp_c = Some(t);
+                let (gt, gm) = gpu_temp_clock_nvidia_smi();
+                if gt.is_some() {
+                    next.temp_c = gt;
+                }
+                if gm.is_some() {
+                    next.gpu_mhz = gm;
                 }
                 next.cpu_temp_c = cpu_temp_c();
+                next.cpu_ghz = cpu_ghz();
             }
             ticks += 1;
             *shared.lock().unwrap() = next;
@@ -314,22 +323,52 @@ fn gpu_util_nvidia_smi() -> Option<f32> {
     .ok()
 }
 
-/// NVIDIA GPU temperature in °C via nvidia-smi; None without NVIDIA.
+/// NVIDIA GPU temperature (°C) + core clock (MHz) via one nvidia-smi
+/// query; (None, None) without NVIDIA.
 #[cfg(windows)]
-fn gpu_temp_nvidia_smi() -> Option<f32> {
-    crate::util::run(
+fn gpu_temp_clock_nvidia_smi() -> (Option<f32>, Option<u32>) {
+    let out = match crate::util::run(
         "nvidia-smi",
-        &["--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
-    )
-    .ok()?
-    .trim()
-    .parse::<f32>()
-    .ok()
+        &[
+            "--query-gpu=temperature.gpu,clocks.current.graphics",
+            "--format=csv,noheader,nounits",
+        ],
+    ) {
+        Ok(o) => o,
+        Err(_) => return (None, None),
+    };
+    let mut parts = out.trim().split(',').map(|x| x.trim());
+    let temp = parts.next().and_then(|x| x.parse::<f32>().ok());
+    let mhz = parts.next().and_then(|x| x.parse::<u32>().ok());
+    (temp, mhz)
 }
 
 #[cfg(not(windows))]
-fn gpu_temp_nvidia_smi() -> Option<f32> {
-    None
+fn gpu_temp_clock_nvidia_smi() -> (Option<f32>, Option<u32>) {
+    (None, None)
+}
+
+/// Live CPU clock in GHz from the Processor Frequency performance
+/// counter (the actual current frequency, turbo included — unlike
+/// Win32_Processor.CurrentClockSpeed, which reports base clock).
+fn cpu_ghz() -> Option<f32> {
+    #[cfg(windows)]
+    {
+        let out = crate::util::ps(
+            "(Get-Counter '\\Processor Information(_Total)\\Processor Frequency').CounterSamples.CookedValue",
+        )
+        .ok()?;
+        let mhz: f32 = out.trim().parse().ok()?;
+        if (100.0..=10000.0).contains(&mhz) {
+            Some(mhz / 1000.0)
+        } else {
+            None
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -361,11 +400,118 @@ mod tests {
 fn cpu_temp_c() -> Option<f32> {
     #[cfg(windows)]
     {
+        // Accurate sources first: LibreHardwareMonitor / OpenHardwareMonitor
+        // WMI sensors (real CPU package/core die temperature), then HWiNFO's
+        // registry sensors (when its "Report value in Gadget" is on). The
+        // ACPI thermal zone is last: it is a motherboard zone, often ~15-20C
+        // below the CPU die, so it only fills in when nothing better exists.
+        if let Some(c) = hwinfo_cpu_temp_c() {
+            return Some(c);
+        }
+        let script = concat!(
+            "$t=$null;",
+            "foreach($ns in 'root/LibreHardwareMonitor','root/OpenHardwareMonitor'){",
+            "try{$s=Get-CimInstance -Namespace $ns -ClassName Sensor -ErrorAction Stop | ",
+            "Where-Object{$_.SensorType -eq 'Temperature' -and $_.Name -match 'CPU|Core'};",
+            "$pkg=$s | Where-Object{$_.Name -match 'Package'} | Select-Object -First 1;",
+            "if($pkg){$t=[double]$pkg.Value;break}",
+            "if($s){$t=($s | Measure-Object Value -Maximum).Maximum;break}}catch{}}",
+            "if($null -eq $t){try{$v=Get-ItemProperty 'HKCU:\\SOFTWARE\\HWiNFO64\\VSB' -ErrorAction Stop;",
+            "$vals=@();$v.PSObject.Properties | Where-Object{$_.Name -match '^Label' -and $_.Value -match 'CPU.*(Temperature|Package)|CPU Package'} | ",
+            "ForEach-Object{$i=$_.Name -replace 'Label','';$raw=$v.('Value'+$i);",
+            "if($raw -match '([0-9.]+)'){$vals+=[double]$Matches[1]}};",
+            "if($vals){$t=($vals | Measure-Object -Maximum).Maximum}}catch{}}",
+            "if($null -ne $t){[math]::Round($t,1)}"
+        );
+        if let Ok(out) = crate::util::ps(script) {
+            if let Ok(c) = out.trim().parse::<f32>() {
+                if (10.0..=110.0).contains(&c) {
+                    return Some(c);
+                }
+            }
+        }
         let out = crate::util::ps(
             "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -ExpandProperty CurrentTemperature | ConvertTo-Json -Compress",
         )
         .ok()?;
         parse_thermal_zone(&out)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+
+/// CPU temperature from HWiNFO's shared memory (HWiNFO_SENSORS_SM2),
+/// when HWiNFO is running with Shared Memory Support enabled. This is
+/// the real CPU die temperature HWiNFO itself shows. Layout per the
+/// HWiNFO shared-memory SDK; every offset is bounds-checked and the
+/// signature verified, so a layout change yields None, never garbage.
+fn hwinfo_cpu_temp_c() -> Option<f32> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Memory::{
+            MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
+        };
+        let name: Vec<u16> = "Global\\HWiNFO_SENSORS_SM2\0".encode_utf16().collect();
+        let mapping = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(name.as_ptr())).ok()?;
+        let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+        if view.Value.is_null() {
+            let _ = CloseHandle(mapping);
+            return None;
+        }
+        let base = view.Value as *const u8;
+        let u32_at = |off: usize| -> u32 {
+            std::ptr::read_unaligned(base.add(off) as *const u32)
+        };
+        let result = (|| -> Option<f32> {
+            // Header: signature 'HWiS', then version/revision/poll time,
+            // sensor section offset/size/count, reading section ditto.
+            if u32_at(0) != 0x5349_7748 {
+                return None;
+            }
+            let reading_off = u32_at(32) as usize;
+            let reading_size = u32_at(36) as usize;
+            let reading_count = u32_at(40) as usize;
+            if reading_size < 296 || reading_count == 0 || reading_count > 100_000 {
+                return None;
+            }
+            let mut best: Option<(i32, f32)> = None;
+            for i in 0..reading_count {
+                let el = reading_off + i * reading_size;
+                let t_reading = u32_at(el); // 1 = temperature
+                if t_reading != 1 {
+                    continue;
+                }
+                let label_bytes = std::slice::from_raw_parts(base.add(el + 12), 128);
+                let label_end = label_bytes.iter().position(|&b| b == 0).unwrap_or(128);
+                let label = String::from_utf8_lossy(&label_bytes[..label_end]).to_lowercase();
+                if !label.contains("cpu") && !label.contains("core") {
+                    continue;
+                }
+                let value = std::ptr::read_unaligned(base.add(el + 288) as *const f64) as f32;
+                if !(10.0..=110.0).contains(&value) {
+                    continue;
+                }
+                // Prefer package / max readings over single cores.
+                let rank = if label.contains("package") || label.contains("tctl") || label.contains("tdie") {
+                    3
+                } else if label.contains("max") {
+                    2
+                } else {
+                    1
+                };
+                if best.map_or(true, |(r, v)| rank > r || (rank == r && value > v)) {
+                    best = Some((rank, value));
+                }
+            }
+            best.map(|(_, v)| v)
+        })();
+        let _ = UnmapViewOfFile(view);
+        let _ = CloseHandle(mapping);
+        result
     }
     #[cfg(not(windows))]
     {

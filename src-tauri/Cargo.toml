@@ -1,6 +1,6 @@
 [package]
 name = "nexora-x"
-version = "0.12.1"
+version = "0.12.2"
 edition = "2021"
 
 [build-dependencies]
@@ -23,7 +23,7 @@ sha2 = "0.10"
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 # PDH GPU counters + GetSystemTimes CPU sampling (stats.rs)
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Performance", "Win32_System_Threading"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Performance", "Win32_System_Memory", "Win32_System_Threading"] }
 
 [profile.release]
 opt-level = 3

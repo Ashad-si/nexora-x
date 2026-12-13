@@ -264,9 +264,20 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
         };
         if !status.success() {
             emit_app(&app2, &id2, 0.0, 0.0, true, false, false);
+            if store_app {
+                // winget's msstore source fails on some PCs (Store
+                // agreements/account). Open the app's Microsoft Store
+                // page instead — one click there installs it.
+                let uri = format!("ms-windows-store://pdp/?ProductId={id2}");
+                let _ = std::process::Command::new("cmd")
+                    .args(["/C", "start", "", &uri])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn();
+                return Ok("store".into());
+            }
             return Err(format!(
-                "winget {} failed (exit {})",
-                if store_app { "install" } else { "download" },
+                "winget download failed (exit {})",
                 status.code().unwrap_or(-1)
             ));
         }
