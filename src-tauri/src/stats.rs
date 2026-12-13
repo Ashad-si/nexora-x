@@ -430,13 +430,10 @@ fn cpu_temp_c() -> Option<f32> {
                 }
             }
         }
-        let out = crate::util::ps(
-            "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -ExpandProperty CurrentTemperature | ConvertTo-Json -Compress",
-        )
-        .ok()?;
-        // Exactly 30.0C is a fixed placeholder many boards report
-        // forever; showing it as a real CPU temp is worse than none.
-        parse_thermal_zone(&out).filter(|c| (*c - 30.0).abs() > 0.01)
+        // No ACPI fallback: the thermal zone is a motherboard sensor
+        // that sits fixed around 30C on many boards — showing it as
+        // CPU temperature is simply wrong. Real sources only.
+        None
     }
     #[cfg(not(windows))]
     {
