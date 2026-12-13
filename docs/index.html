@@ -283,5 +283,12 @@ const io = new IntersectionObserver(entries => {
 }, { threshold: 0.14, rootMargin: '0px 0px -40px 0px' });
 document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 </script>
+<script>
+/* always start at the hero, never restore a previous scroll/hash jump */
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+if(location.hash){history.replaceState(null,'',location.pathname+location.search)}
+window.scrollTo(0,0);
+addEventListener('load',()=>window.scrollTo(0,0));
+</script>
 </body>
 </html>
