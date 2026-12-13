@@ -1,0 +1,12 @@
+{
+  "version": "0.12.0",
+  "notes": "Library search/sort/right-click menu/game size, non-Steam covers (LoL, Valorant...), Settings page, Glow bloom opening, app icons, Movies & TV, save extension file, coverflow clip fix.",
+  "files": [
+    {
+      "path": "${EXE}",
+      "sha256": "c7a2fc858628285fbf7b9ca6926285d39cef415babe69e187b61645256323fc1",
+      "size": 22698496,
+      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.0/NEXORA-X.exe"
+    }
+  ]
+}

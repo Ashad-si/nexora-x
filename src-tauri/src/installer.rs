@@ -203,11 +203,13 @@ pub async fn download_app(app: AppHandle, id: String, folder: String) -> Result<
             .map(|rd| rd.flatten().map(|e| e.path()).collect())
             .unwrap_or_default();
         let mut cmd = std::process::Command::new("winget");
+        cmd.args(["download", "--id", id2.as_str(), "-e"]);
+        // Microsoft Store ids (e.g. Movies & TV 9WZDNCRFJ3P2) live in
+        // the msstore source, not the default winget source.
+        if !id2.contains('.') {
+            cmd.args(["--source", "msstore"]);
+        }
         cmd.args([
-            "download",
-            "--id",
-            id2.as_str(),
-            "-e",
             "--download-directory",
             folder.as_str(),
             "--accept-package-agreements",
@@ -448,7 +450,11 @@ pub async fn winget_uninstall(id: String) -> Result<String, String> {
         return Err("invalid package id".into());
     }
     bg(move || {
-        run("winget", &["uninstall", "--id", id.as_str(), "-e", "--silent", "--accept-source-agreements"])
+        if id.contains('.') {
+            run("winget", &["uninstall", "--id", id.as_str(), "-e", "--silent", "--accept-source-agreements"])
+        } else {
+            run("winget", &["uninstall", "--id", id.as_str(), "-e", "--source", "msstore", "--silent", "--accept-source-agreements"])
+        }
     })
     .await
 }

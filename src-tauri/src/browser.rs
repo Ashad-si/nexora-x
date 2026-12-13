@@ -221,6 +221,112 @@ pub fn install_chrome_extension(app: AppHandle) -> Result<ExtensionSetup, String
     })
 }
 
+
+/// CRC-32 (IEEE) for the hand-written zip below.
+fn crc32(data: &[u8]) -> u32 {
+    let mut table = [0u32; 256];
+    for (i, slot) in table.iter_mut().enumerate() {
+        let mut c = i as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+        }
+        *slot = c;
+    }
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in data {
+        crc = table[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8);
+    }
+    crc ^ 0xFFFF_FFFF
+}
+
+/// Minimal stored (uncompressed) zip writer — enough for the five
+/// small extension files, no extra crate.
+fn zip_stored(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for (name, data) in entries {
+        let offset = out.len() as u32;
+        let crc = crc32(data);
+        let size = data.len() as u32;
+        // Local file header
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        out.extend_from_slice(&0u16.to_le_bytes()); // flags
+        out.extend_from_slice(&0u16.to_le_bytes()); // method: stored
+        out.extend_from_slice(&0u16.to_le_bytes()); // mod time
+        out.extend_from_slice(&0x21u16.to_le_bytes()); // mod date (1980-01-01)
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes()); // extra len
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+        // Central directory entry
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes()); // version made by
+        central.extend_from_slice(&20u16.to_le_bytes()); // version needed
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0x21u16.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes()); // extra
+        central.extend_from_slice(&0u16.to_le_bytes()); // comment
+        central.extend_from_slice(&0u16.to_le_bytes()); // disk
+        central.extend_from_slice(&0u16.to_le_bytes()); // internal attrs
+        central.extend_from_slice(&0u32.to_le_bytes()); // external attrs
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name.as_bytes());
+    }
+    let central_offset = out.len() as u32;
+    let central_size = central.len() as u32;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&central_size.to_le_bytes());
+    out.extend_from_slice(&central_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes()); // comment len
+    out
+}
+
+/// Save the Chrome extension as a zip the user can keep and install
+/// manually (unzip, then Load unpacked). Returns the saved path, or
+/// None when the user cancels the save dialog.
+#[tauri::command]
+pub async fn save_extension_file(app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = crate::util::bg(move || {
+        Ok(app
+            .dialog()
+            .file()
+            .set_title("Save NEXORA X Chrome extension")
+            .set_file_name("nexora-x-extension.zip")
+            .add_filter("Zip archive", &["zip"])
+            .blocking_save_file()
+            .and_then(|p| p.as_path().map(|p| p.to_path_buf())))
+    })
+    .await?;
+    let Some(path) = picked else {
+        return Ok(None);
+    };
+    let zip = zip_stored(&[
+        ("manifest.json", EXT_MANIFEST.as_bytes()),
+        ("background.js", EXT_BACKGROUND.as_bytes()),
+        ("popup.html", EXT_POPUP_HTML.as_bytes()),
+        ("popup.js", EXT_POPUP_JS.as_bytes()),
+        ("icon.png", EXT_ICON),
+    ]);
+    std::fs::write(&path, zip).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 #[cfg(windows)]
 fn register_native_host(manifest_path: &std::path::Path) {
     use winreg::enums::HKEY_CURRENT_USER;
@@ -249,6 +355,14 @@ mod tests {
         ];
         assert_eq!(payload_from_args(&args).unwrap(), "magnet:?xt=urn:btih:abc");
         assert!(payload_from_args(&["nexora-x.exe".to_string()]).is_none());
+    }
+
+    #[test]
+    fn zip_stored_roundtrip_shape() {
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        let z = zip_stored(&[("a.txt", b"hello")]);
+        assert_eq!(&z[0..4], b"PK\x03\x04");
+        assert!(z.windows(5).any(|w| w == b"a.txt"));
     }
 
     #[test]

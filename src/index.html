@@ -155,29 +155,26 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 .rm-btn{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:8px;border:1px solid #33333A;background:rgba(14,14,15,.85);color:#A39A90;font-size:16px;line-height:1;cursor:pointer;z-index:2}
 .rm-btn:hover{color:#fff;border-color:#FF4A14;background:rgba(255,74,20,.25)}
 
-/* PS4-style library: hero art + horizontal tile row */
-.ps4{position:relative;border-radius:20px;overflow:hidden;border:1px solid #26262A;background:#101012;min-height:520px;display:flex;flex-direction:column;justify-content:flex-end}
-.ps4-bg{position:absolute;inset:-4%;background-size:cover;background-position:center 22%;filter:saturate(1.05);transition:opacity .55s ease,transform .8s cubic-bezier(.22,.8,.24,1)}
-.ps4-bg.b{opacity:0}
-.ps4-hero .ps4-title,.ps4-hero .ps4-meta{transition:opacity .35s ease,transform .45s cubic-bezier(.22,.8,.24,1)}
-.ps4-hero.swap .ps4-title,.ps4-hero.swap .ps4-meta{opacity:0;transform:translateX(26px)}
-.ps4-bg:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,10,11,.18) 0%,rgba(10,10,11,.05) 34%,rgba(10,10,11,.88) 74%,#0A0A0B 100%)}
-.ps4-hero{position:relative;padding:26px 34px 6px}
-.ps4-k{letter-spacing:.32em;font-size:11px;color:#FFC9A8;font-weight:700}
-.ps4-title{font-size:52px;font-weight:900;line-height:1.02;margin:6px 0 8px;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);max-width:760px}
-.ps4-meta{color:#D8D2C9;font-size:14px;margin-bottom:16px}
-.ps4-actions{display:flex;gap:10px;align-items:center}
-.ps4-play{background:#fff;color:#111;border:0;border-radius:99px;padding:12px 34px;font-weight:800;font-size:15px;cursor:pointer}
-.ps4-play:hover{background:#FFB01F}
-.ps4-row{position:relative;display:flex;gap:14px;padding:22px 34px 30px;overflow-x:auto;scrollbar-width:none;align-items:flex-end;transition:transform .5s cubic-bezier(.22,.8,.24,1)}
-.ps4-row::-webkit-scrollbar{display:none}
-.ps4-tile{flex:none;width:104px;height:104px;border-radius:14px;overflow:hidden;position:relative;cursor:pointer;border:2px solid transparent;opacity:.72;transition:all .42s cubic-bezier(.22,.8,.24,1);background:#1a1a1d}
-.ps4-tile img{width:100%;height:100%;object-fit:cover;display:block}
-.ps4-tile .nm{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 6px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(180deg,transparent,rgba(0,0,0,.85))}
-.ps4-tile:hover{opacity:.95;transform:translateY(-3px)}
-.ps4-tile.sel{width:148px;height:148px;opacity:1;border-color:#fff;box-shadow:0 18px 44px rgba(0,0,0,.65);transform:translateY(-6px)}
-.ps4-tile.add{display:flex;align-items:center;justify-content:center;font-size:34px;color:#A39A90;border:2px dashed #3a3a40;background:rgba(20,20,22,.6)}
-.ps4-empty{padding:60px 34px;color:#A39A90}
+
+/* Coverflow clipped inside its card (v0.12.0): side slides never spill. */
+.flow{overflow:hidden;border-radius:14px}
+.card:has(.flow){overflow:hidden}
+/* Glow bloom opening (Ashad's pick, v0.12.0). */
+@keyframes bloom{from{transform:scale(.3);opacity:0}45%{opacity:1}to{transform:scale(1.25);opacity:.8}}
+.splash .bloom{position:absolute;left:calc(50% - 340px);top:calc(50% - 340px);width:680px;height:680px;border-radius:50%;background:radial-gradient(circle,rgba(255,106,31,.42),rgba(255,90,30,.14) 45%,transparent 68%);animation:bloom 1.6s cubic-bezier(.22,.8,.24,1) both;pointer-events:none}
+.splash .slogo{width:150px;height:150px;object-fit:contain;filter:drop-shadow(0 0 26px rgba(255,90,26,.5));animation:fadeRise 1s cubic-bezier(.22,.8,.24,1) .25s both}
+@keyframes fadeRise{from{opacity:0;transform:translateY(22px);filter:blur(8px)}to{opacity:1;transform:none;filter:drop-shadow(0 0 26px rgba(255,90,26,.5))}}
+.splash .sword{animation:fadeRise .9s cubic-bezier(.22,.8,.24,1) .45s both}
+.splash .stag{animation:fadeRise .9s cubic-bezier(.22,.8,.24,1) .65s both}
+/* Library toolbar + right-click menu (v0.12.0). */
+.lib-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.lib-tools .inp{height:42px}
+select.inp{cursor:pointer}
+.ctx-menu{position:fixed;z-index:300;min-width:190px;background:#1B1B1E;border:1px solid #33333A;border-radius:12px;padding:6px;box-shadow:0 18px 44px rgba(0,0,0,.6);display:none}
+.ctx-menu button{display:flex;width:100%;align-items:center;gap:10px;background:none;border:0;color:#F5EFE8;font-family:inherit;font-size:13.5px;font-weight:500;text-align:left;padding:9px 11px;border-radius:8px;cursor:pointer}
+.ctx-menu button:hover{background:rgba(255,106,31,.16);color:#FFA566}
+.ctx-menu button.danger:hover{background:rgba(255,74,20,.18);color:#FF8A6B}
+.ctx-menu button:disabled{opacity:.4;cursor:default;background:none;color:#F5EFE8}
 </style>
 </head>
 <body>
@@ -185,7 +182,7 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 <div style="position:relative;z-index:1;min-height:100vh;display:flex;background:transparent;color:#F5EFE8;font-family:'Space Grotesk',sans-serif">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="ng" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="150" y2="150"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs></svg>
 <aside style="width:248px;flex:none;box-sizing:border-box;background:rgba(14,14,15,.82);border-right:1px solid #1E1E21;padding:24px 16px;display:flex;flex-direction:column">
-<div style="display:flex;align-items:center;gap:12px;padding:0 4px 12px"><div style="position:relative;overflow:hidden;width:48px;height:48px;flex:none;background:#0A0A0B;border-radius:10px"><img src="./assets/logo.png" alt="NEXORA X logo" style="position:absolute;width:209%;left:-54.5%;top:-51.8%;mix-blend-mode:screen"></div><div class="h" style="font-size:24px;letter-spacing:0.14em">NEXORA <span style="color:#FF6A2B">X</span></div></div>
+<div style="display:flex;align-items:center;gap:12px;padding:0 4px 12px"><img src="./assets/logo-transparent.png" alt="NEXORA X logo" style="width:48px;height:48px;flex:none;object-fit:contain;filter:drop-shadow(0 0 10px rgba(255,90,26,.45))"><div class="h" style="font-size:24px;letter-spacing:0.14em">NEXORA <span style="color:#FF6A2B">X</span></div></div>
 <div class="nl">MAIN</div>
 <a href="#/dashboard" data-route="dashboard" class="nv nva"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Dashboard</a>
 <a href="#/library" data-route="library" class="nv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16M9 4v16M14 6l5 14"/></svg>Library</a>
@@ -200,6 +197,8 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 <a href="#/installer" data-route="installer" class="nv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/></svg>App Installer</a>
 <a href="#/drivers" data-route="drivers" class="nv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>Drivers</a>
 <a href="#/downloader" data-route="downloader" class="nv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Downloader</a>
+<div class="nl">APP</div>
+<a href="#/settings" data-route="settings" class="nv"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>Settings</a>
 <div style="margin-top:auto;padding-top:16px">
 <button id="upd-check" class="btn bs" style="width:100%;height:40px;display:flex;align-items:center;justify-content:center;gap:8px"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg><span id="upd-check-label">Check for Updates</span></button>
 <div id="upd-status" class="mut" style="text-align:center;margin-top:8px;font-size:12px">NEXORA X</div>
@@ -241,7 +240,7 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 <div id="dash-deals"></div>
 </div>
 </div>
-</section><section class="view" data-view="library"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Library</h1><div class="mut" style="margin-top:4px;font-size:14px">Your games, played straight from their exe.</div></div><div style="display:flex;gap:12px"><button id="lib-add" class="btn bp">Add game</button></div></div><div class="grid g4" id="lib-grid"></div></section><section class="view" data-view="optimizer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Optimizer</h1><div class="mut" style="margin-top:4px;font-size:14px">One-click Game Boost for smoother frame rates.</div></div><div style="display:flex;gap:12px"><button id="opt-revert" class="btn bs">Restore power plan</button><button id="opt-run" class="btn bp">Apply Boost</button></div></div><div class="card"><div class="row"><div class="grow"><div class="t">High-performance power plan</div><div class="mut">Stops the CPU from down-clocking while you play.</div></div><input type="checkbox" class="sw" data-tweak="power_high" checked aria-label="High-performance power plan"></div><div class="row"><div class="grow"><div class="t">Enable Windows Game Mode</div><div class="mut">Prioritises the game over background tasks.</div></div><input type="checkbox" class="sw" data-tweak="game_mode" checked aria-label="Enable Windows Game Mode"></div><div class="row"><div class="grow"><div class="t">Flush DNS cache</div><div class="mut">Clears stale network lookups.</div></div><input type="checkbox" class="sw" data-tweak="flush_dns" checked aria-label="Flush DNS cache"></div></div><div class="card"><div class="t" style="margin-bottom:4px">Windows background activity</div><div class="mut" style="margin-bottom:8px">These apply immediately and can be turned back off any time.</div><div class="row"><div class="grow"><div class="t">Disable Windows Update</div><div class="mut">Stops Windows Update downloading and installing in the background.</div></div><span class="ed" data-opt-ed="disable_windows_update"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable Delivery Optimization</div><div class="mut">Stops Windows sharing update files with other PCs.</div></div><span class="ed" data-opt-ed="delivery_optimization_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable background apps</div><div class="mut">Stops apps running in the background when you are not using them.</div></div><span class="ed" data-opt-ed="background_apps_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Apps running in background</div><button id="bg-refresh" class="btn bs" style="height:36px">Refresh</button></div><div id="bg-count" class="mut" style="margin-top:8px">Checking…</div><div id="bg-list" style="margin-top:6px"></div></div><div id="opt-result" class="card mut">No boost applied yet.</div></section><section class="view" data-view="network"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Network Booster</h1><div class="mut" style="margin-top:4px;font-size:14px">Live latency and DNS tuning.</div></div><div style="display:flex;gap:12px"><button id="net-flush" class="btn bs">Flush DNS</button></div></div><div class="grid g3"><div class="card"><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:8px"><div class="num" data-stat="ping" style="font-size:52px">--</div><div class="mut">ms</div></div></div><div class="card"><div class="mut">Jitter</div><div id="net-jit" class="num" style="font-size:52px">--</div></div><div class="card"><div class="mut">Packet loss</div><div id="net-loss" class="num" style="font-size:52px">0%</div></div></div><div class="card"><div class="t" style="margin-bottom:8px">Last 40 samples</div><svg viewBox="0 0 300 80" preserveAspectRatio="none" style="width:100%;height:120px" role="img" aria-label="Ping history chart"><polyline id="spark" fill="none" stroke="url(#ng)" stroke-width="2" vector-effect="non-scaling-stroke" points=""/></svg></div><div class="card"><div class="t" style="margin-bottom:12px">DNS server</div><div class="tabs" id="dns-tabs"><button class="tab" data-dns="1.1.1.1,1.0.0.1">Cloudflare</button><button class="tab" data-dns="8.8.8.8,8.8.4.4">Google</button><button class="tab" data-dns="9.9.9.9,149.112.112.112">Quad9</button><button class="tab" data-dns="">Automatic</button></div><div class="mut" style="margin-top:10px">Changing DNS needs administrator rights.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Speed test</div><button id="sp-run" class="btn bp">Test speed</button></div><div id="sp-status" class="mut" style="margin-top:8px">Download, upload and ping — like Ookla Speedtest.</div><div style="display:flex;flex-direction:column;align-items:center;margin-top:6px"><svg viewBox="0 0 200 118" style="width:260px;max-width:100%;height:auto;display:block" role="img" aria-label="Speed gauge"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs><path d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#26262A" stroke-width="10" stroke-linecap="round"/><path id="sp-gauge-arc" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="url(#spg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/><line id="sp-gauge-needle" x1="100" y1="105" x2="100" y2="38" stroke="#F5EFE8" stroke-width="3" stroke-linecap="round" transform="rotate(-90 100 105)"/><circle cx="100" cy="105" r="7" fill="#F5EFE8"/></svg><div style="margin-top:-34px;text-align:center"><span id="sp-gauge-num" style="font-size:30px;font-weight:800">--</span> <span id="sp-gauge-unit" style="color:#A39A90;font-size:13px">Mbps</span><div id="sp-gauge-label" class="mut" style="font-size:12px">Not tested yet</div></div></div><div class="grid g3" style="margin-top:12px"><div><div class="mut">Download</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-down" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Upload</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-up" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-ping" style="font-size:32px">--</div><div class="mut">ms</div></div></div></div></div></section><section class="view" data-view="tuneup"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Tune-Up</h1><div class="mut" style="margin-top:4px;font-size:14px">Clean junk and review what starts with Windows.</div></div><div style="display:flex;gap:12px"><button id="tu-scan" class="btn bs">Scan</button><button id="tu-clean" class="btn bp">Clean now</button></div></div><div class="card"><div class="t">Junk files</div><div id="junk-prog" style="display:none;align-items:center;gap:12px;margin-top:12px"><div class="bar2 scan" style="flex:1"><i></i></div><span id="junk-prog-txt" class="mut">Scanning…</span></div><div id="junk-rows" class="mut" style="margin-top:8px">Press Scan to measure temp files.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Startup apps</div><button id="su-load" class="btn bs">Load list</button></div><div id="startup-rows" class="mut" style="margin-top:8px">Not loaded.</div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px"><div><div class="t" style="font-size:20px">Tweaks</div><div class="mut" style="margin-top:2px">Enable a tweak to apply it. Disable puts everything back exactly how it was.</div></div></div><div id="tweak-grid" class="tweak-grid"><div class="mut">Loading tweaks…</div></div></section><section class="view" data-view="debloat"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Windows Debloat</h1><div class="mut" style="margin-top:4px;font-size:14px">Remove apps and tracking you do not need.</div></div><div style="display:flex;gap:12px"><button id="db-rp" class="btn bs">Create restore point</button></div></div><div class="card mut">A restore point is optional. Create one if you want a rollback safety net — removing apps works either way.</div><div class="card"><div id="db-rows" class="mut">Loading apps…</div></div></section><section class="view" data-view="repair"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Repair &amp; Runtimes</h1><div class="mut" style="margin-top:4px;font-size:14px">System file repair and the common runtimes games/apps expect to already be installed.</div></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="t">System file repair</div><div class="repair-btns"><button class="btn bs" data-repair="sfc">SFC Scan</button><button class="btn bs" data-repair="dism_check">DISM CheckHealth</button><button class="btn bs" data-repair="dism_scan">DISM ScanHealth</button><button class="btn bs" data-repair="dism_restore">DISM RestoreHealth</button></div><div class="t" style="margin-top:6px">Runtimes</div><div id="runtime-rows" style="display:flex;flex-direction:column;gap:12px"></div><div id="repair-status" class="mut">Pick a repair or a runtime. Repairs open a CMD window and run there, just like Windows. Runtimes download the latest setup from Microsoft — then press Install to open it.</div><div id="repair-log" class="repair-log"></div></div></section><section class="view" data-view="deals"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Deals &amp; Free Games</h1><div class="mut" style="margin-top:4px;font-size:14px">Live free games and discounts.</div></div><div style="display:flex;gap:12px"><button id="deal-refresh" class="btn bs">Refresh</button></div></div><div class="tabs" id="deal-tabs"><button class="tab on" data-d="free">Free now</button><button class="tab" data-d="deals">Discounts</button></div><div id="deals-grid" class="grid g4"></div></section><section class="view" data-view="installer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">App Installer</h1><div class="mut" style="margin-top:4px;font-size:14px">Download &amp; install apps directly, or uninstall them.</div></div></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="apps-browse" class="btn bs" style="height:38px">Browse…</button><span id="apps-folder" class="mut">Downloads to: Downloads folder</span><span style="flex:1"></span><button id="apps-refresh" class="btn bs" style="height:38px">Refresh installed</button></div><div id="apps-grid" class="grid g3"></div><div class="mut">Download &amp; Install fetches the official latest setup, then opens it so you install it yourself.</div></section><section class="view" data-view="drivers"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Drivers</h1><div class="mut" style="margin-top:4px;font-size:14px">Choose your GPU and get the official driver.</div></div><div style="display:flex;gap:12px"><button id="drv-detect" class="btn bs">Detect my GPU</button></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="tabs" id="drv-tabs"><button class="tab on" data-v="NVIDIA" aria-label="NVIDIA"><img class="vendor-logo" src="./assets/logos/nvidia.svg" alt="NVIDIA"></button><button class="tab" data-v="AMD" aria-label="AMD"><img class="vendor-logo" src="./assets/logos/amd.svg" alt="AMD"></button></div><select id="gpu-sel" class="inp" aria-label="GPU series"></select><select id="gpu-model" class="inp" aria-label="GPU model"></select><div id="gpu-detected" class="mut">Detected GPU: not checked.</div><div class="bar2"><i id="drv-bar" style="width:0"></i></div><div id="drv-status" class="mut">Pick your GPU series and model, then download &amp; install.</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="drv-browse" class="btn bs" style="height:38px">Browse…</button><span id="drv-folder" class="mut">Downloads to: Temp folder</span></div><div style="display:flex;gap:10px"><button id="drv-go" class="btn bp" style="flex:1">Download &amp; Install driver</button><button id="drv-pause" class="btn bs" style="display:none">Pause</button><button id="drv-cancel" class="btn bs" style="display:none">Cancel</button></div></div></section><section class="view" data-view="downloader"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Downloader</h1><div class="mut" style="margin-top:4px;font-size:14px">Direct links, torrents and magnet links.</div></div><div style="display:flex;gap:12px"></div></div><div class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="dl-url" class="inp" style="flex:1;min-width:240px" placeholder="Paste a link or magnet:?xt=…" aria-label="Download link"><button id="dl-add" class="btn bp">Add</button><button id="dl-pick-file" class="btn bs">Choose .torrent file</button></div><div class="card"><div class="t" style="margin-bottom:4px">Catch downloads from Chrome</div><div class="mut" style="margin-bottom:10px">Magnet links clicked in Chrome already open here. Install the extension and Chrome downloads land in NEXORA X too — plus right-click any link for "Download with NEXORA X".</div><button id="dl-chrome" class="btn bp">Set up Chrome extension</button><div id="dl-chrome-steps" class="mut" style="margin-top:10px;display:none;line-height:1.7"></div></div>
+</section><section class="view" data-view="library"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Library</h1><div class="mut" style="margin-top:4px;font-size:14px">Your games, played straight from their exe.</div></div><div style="display:flex;gap:12px"><button id="lib-add" class="btn bp">Add game</button></div></div><div class="lib-tools"><input id="lib-search" class="inp" style="flex:1;min-width:220px" placeholder="Search your library…" aria-label="Search library"><select id="lib-sort" class="inp" aria-label="Sort library"><option value="recent">Recently added</option><option value="name">Name</option><option value="playtime">Playtime</option></select></div><div class="grid g4" id="lib-grid"></div></section><section class="view" data-view="optimizer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Optimizer</h1><div class="mut" style="margin-top:4px;font-size:14px">One-click Game Boost for smoother frame rates.</div></div><div style="display:flex;gap:12px"><button id="opt-revert" class="btn bs">Restore power plan</button><button id="opt-run" class="btn bp">Apply Boost</button></div></div><div class="card"><div class="row"><div class="grow"><div class="t">High-performance power plan</div><div class="mut">Stops the CPU from down-clocking while you play.</div></div><input type="checkbox" class="sw" data-tweak="power_high" checked aria-label="High-performance power plan"></div><div class="row"><div class="grow"><div class="t">Enable Windows Game Mode</div><div class="mut">Prioritises the game over background tasks.</div></div><input type="checkbox" class="sw" data-tweak="game_mode" checked aria-label="Enable Windows Game Mode"></div><div class="row"><div class="grow"><div class="t">Flush DNS cache</div><div class="mut">Clears stale network lookups.</div></div><input type="checkbox" class="sw" data-tweak="flush_dns" checked aria-label="Flush DNS cache"></div></div><div class="card"><div class="t" style="margin-bottom:4px">Windows background activity</div><div class="mut" style="margin-bottom:8px">These apply immediately and can be turned back off any time.</div><div class="row"><div class="grow"><div class="t">Disable Windows Update</div><div class="mut">Stops Windows Update downloading and installing in the background.</div></div><span class="ed" data-opt-ed="disable_windows_update"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable Delivery Optimization</div><div class="mut">Stops Windows sharing update files with other PCs.</div></div><span class="ed" data-opt-ed="delivery_optimization_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div><div class="row"><div class="grow"><div class="t">Disable background apps</div><div class="mut">Stops apps running in the background when you are not using them.</div></div><span class="ed" data-opt-ed="background_apps_off"><button data-ed="1">Enable</button><button data-ed="0">Disable</button></span></div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Apps running in background</div><button id="bg-refresh" class="btn bs" style="height:36px">Refresh</button></div><div id="bg-count" class="mut" style="margin-top:8px">Checking…</div><div id="bg-list" style="margin-top:6px"></div></div><div id="opt-result" class="card mut">No boost applied yet.</div></section><section class="view" data-view="network"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Network Booster</h1><div class="mut" style="margin-top:4px;font-size:14px">Live latency and DNS tuning.</div></div><div style="display:flex;gap:12px"><button id="net-flush" class="btn bs">Flush DNS</button></div></div><div class="grid g3"><div class="card"><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:8px"><div class="num" data-stat="ping" style="font-size:52px">--</div><div class="mut">ms</div></div></div><div class="card"><div class="mut">Jitter</div><div id="net-jit" class="num" style="font-size:52px">--</div></div><div class="card"><div class="mut">Packet loss</div><div id="net-loss" class="num" style="font-size:52px">0%</div></div></div><div class="card"><div class="t" style="margin-bottom:8px">Last 40 samples</div><svg viewBox="0 0 300 80" preserveAspectRatio="none" style="width:100%;height:120px" role="img" aria-label="Ping history chart"><polyline id="spark" fill="none" stroke="url(#ng)" stroke-width="2" vector-effect="non-scaling-stroke" points=""/></svg></div><div class="card"><div class="t" style="margin-bottom:12px">DNS server</div><div class="tabs" id="dns-tabs"><button class="tab" data-dns="1.1.1.1,1.0.0.1">Cloudflare</button><button class="tab" data-dns="8.8.8.8,8.8.4.4">Google</button><button class="tab" data-dns="9.9.9.9,149.112.112.112">Quad9</button><button class="tab" data-dns="">Automatic</button></div><div class="mut" style="margin-top:10px">Changing DNS needs administrator rights.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Speed test</div><button id="sp-run" class="btn bp">Test speed</button></div><div id="sp-status" class="mut" style="margin-top:8px">Download, upload and ping — like Ookla Speedtest.</div><div style="display:flex;flex-direction:column;align-items:center;margin-top:6px"><svg viewBox="0 0 200 118" style="width:260px;max-width:100%;height:auto;display:block" role="img" aria-label="Speed gauge"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs><path d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="#26262A" stroke-width="10" stroke-linecap="round"/><path id="sp-gauge-arc" d="M 20 105 A 80 80 0 0 1 180 105" fill="none" stroke="url(#spg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3"/><line id="sp-gauge-needle" x1="100" y1="105" x2="100" y2="38" stroke="#F5EFE8" stroke-width="3" stroke-linecap="round" transform="rotate(-90 100 105)"/><circle cx="100" cy="105" r="7" fill="#F5EFE8"/></svg><div style="margin-top:-34px;text-align:center"><span id="sp-gauge-num" style="font-size:30px;font-weight:800">--</span> <span id="sp-gauge-unit" style="color:#A39A90;font-size:13px">Mbps</span><div id="sp-gauge-label" class="mut" style="font-size:12px">Not tested yet</div></div></div><div class="grid g3" style="margin-top:12px"><div><div class="mut">Download</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-down" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Upload</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-up" style="font-size:32px">--</div><div class="mut">Mbps</div></div></div><div><div class="mut">Ping</div><div style="display:flex;align-items:baseline;gap:6px"><div class="num" id="sp-ping" style="font-size:32px">--</div><div class="mut">ms</div></div></div></div></div></section><section class="view" data-view="tuneup"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">PC Tune-Up</h1><div class="mut" style="margin-top:4px;font-size:14px">Clean junk and review what starts with Windows.</div></div><div style="display:flex;gap:12px"><button id="tu-scan" class="btn bs">Scan</button><button id="tu-clean" class="btn bp">Clean now</button></div></div><div class="card"><div class="t">Junk files</div><div id="junk-prog" style="display:none;align-items:center;gap:12px;margin-top:12px"><div class="bar2 scan" style="flex:1"><i></i></div><span id="junk-prog-txt" class="mut">Scanning…</span></div><div id="junk-rows" class="mut" style="margin-top:8px">Press Scan to measure temp files.</div></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Startup apps</div><button id="su-load" class="btn bs">Load list</button></div><div id="startup-rows" class="mut" style="margin-top:8px">Not loaded.</div></div><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px"><div><div class="t" style="font-size:20px">Tweaks</div><div class="mut" style="margin-top:2px">Enable a tweak to apply it. Disable puts everything back exactly how it was.</div></div></div><div id="tweak-grid" class="tweak-grid"><div class="mut">Loading tweaks…</div></div></section><section class="view" data-view="debloat"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Windows Debloat</h1><div class="mut" style="margin-top:4px;font-size:14px">Remove apps and tracking you do not need.</div></div><div style="display:flex;gap:12px"><button id="db-rp" class="btn bs">Create restore point</button></div></div><div class="card mut">A restore point is optional. Create one if you want a rollback safety net — removing apps works either way.</div><div class="card"><div id="db-rows" class="mut">Loading apps…</div></div></section><section class="view" data-view="repair"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Repair &amp; Runtimes</h1><div class="mut" style="margin-top:4px;font-size:14px">System file repair and the common runtimes games/apps expect to already be installed.</div></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="t">System file repair</div><div class="repair-btns"><button class="btn bs" data-repair="sfc">SFC Scan</button><button class="btn bs" data-repair="dism_check">DISM CheckHealth</button><button class="btn bs" data-repair="dism_scan">DISM ScanHealth</button><button class="btn bs" data-repair="dism_restore">DISM RestoreHealth</button></div><div class="t" style="margin-top:6px">Runtimes</div><div id="runtime-rows" style="display:flex;flex-direction:column;gap:12px"></div><div id="repair-status" class="mut">Pick a repair or a runtime. Repairs open a CMD window and run there, just like Windows. Runtimes download the latest setup from Microsoft — then press Install to open it.</div><div id="repair-log" class="repair-log"></div></div></section><section class="view" data-view="deals"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Deals &amp; Free Games</h1><div class="mut" style="margin-top:4px;font-size:14px">Live free games and discounts.</div></div><div style="display:flex;gap:12px"><button id="deal-refresh" class="btn bs">Refresh</button></div></div><div class="tabs" id="deal-tabs"><button class="tab on" data-d="free">Free now</button><button class="tab" data-d="deals">Discounts</button></div><div id="deals-grid" class="grid g4"></div></section><section class="view" data-view="installer"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">App Installer</h1><div class="mut" style="margin-top:4px;font-size:14px">Download &amp; install apps directly, or uninstall them.</div></div></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="apps-browse" class="btn bs" style="height:38px">Browse…</button><span id="apps-folder" class="mut">Downloads to: Downloads folder</span><span style="flex:1"></span><button id="apps-refresh" class="btn bs" style="height:38px">Refresh installed</button></div><div id="apps-grid" class="grid g3"></div><div class="mut">Download &amp; Install fetches the official latest setup, then opens it so you install it yourself.</div></section><section class="view" data-view="drivers"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Drivers</h1><div class="mut" style="margin-top:4px;font-size:14px">Choose your GPU and get the official driver.</div></div><div style="display:flex;gap:12px"><button id="drv-detect" class="btn bs">Detect my GPU</button></div></div><div class="card" style="display:flex;flex-direction:column;gap:14px"><div class="tabs" id="drv-tabs"><button class="tab on" data-v="NVIDIA" aria-label="NVIDIA"><img class="vendor-logo" src="./assets/logos/nvidia.svg" alt="NVIDIA"></button><button class="tab" data-v="AMD" aria-label="AMD"><img class="vendor-logo" src="./assets/logos/amd.svg" alt="AMD"></button></div><select id="gpu-sel" class="inp" aria-label="GPU series"></select><select id="gpu-model" class="inp" aria-label="GPU model"></select><div id="gpu-detected" class="mut">Detected GPU: not checked.</div><div class="bar2"><i id="drv-bar" style="width:0"></i></div><div id="drv-status" class="mut">Pick your GPU series and model, then download &amp; install.</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="drv-browse" class="btn bs" style="height:38px">Browse…</button><span id="drv-folder" class="mut">Downloads to: Temp folder</span></div><div style="display:flex;gap:10px"><button id="drv-go" class="btn bp" style="flex:1">Download &amp; Install driver</button><button id="drv-pause" class="btn bs" style="display:none">Pause</button><button id="drv-cancel" class="btn bs" style="display:none">Cancel</button></div></div></section><section class="view" data-view="settings"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Settings</h1><div class="mut" style="margin-top:4px;font-size:14px">How NEXORA X starts and closes.</div></div></div><div class="card"><div class="row"><div class="grow"><div class="t">Start with Windows</div><div class="mut">Open NEXORA X automatically when you sign in.</div></div><input type="checkbox" class="sw" id="set-autostart" aria-label="Start with Windows"></div><div class="row"><div class="grow"><div class="t">Minimize to tray</div><div class="mut">Closing the window keeps NEXORA X in the system tray. Click the tray icon to reopen, right-click to quit.</div></div><input type="checkbox" class="sw" id="set-tray" aria-label="Minimize to tray"></div></div><div class="card"><div class="t" style="margin-bottom:4px">About</div><div class="mut" id="set-about">NEXORA X — games, downloads and PC tools in one place.</div></div></section><section class="view" data-view="downloader"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><div><h1 class="h" style="margin:0;font-size:40px;letter-spacing:.02em">Downloader</h1><div class="mut" style="margin-top:4px;font-size:14px">Direct links, torrents and magnet links.</div></div><div style="display:flex;gap:12px"></div></div><div class="card" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="dl-url" class="inp" style="flex:1;min-width:240px" placeholder="Paste a link or magnet:?xt=…" aria-label="Download link"><button id="dl-add" class="btn bp">Add</button><button id="dl-pick-file" class="btn bs">Choose .torrent file</button></div><div class="card"><div class="t" style="margin-bottom:4px">Catch downloads from Chrome</div><div class="mut" style="margin-bottom:10px">Magnet links clicked in Chrome already open here. Install the extension and Chrome downloads land in NEXORA X too — plus right-click any link for "Download with NEXORA X".</div><div style="display:flex;gap:10px;flex-wrap:wrap"><button id="dl-chrome" class="btn bp">Set up Chrome extension</button><button id="dl-chrome-save" class="btn bs">Save extension file</button></div><div class="mut" style="margin-top:8px">Save extension file downloads a zip you can keep — unzip it, then Load unpacked in chrome://extensions to install manually.</div><div id="dl-chrome-steps" class="mut" style="margin-top:10px;display:none;line-height:1.7"></div></div>
 <div class="card" style="display:flex;gap:12px;align-items:center"><div class="grow"><div class="t">Download folder</div><div class="mut" id="dl-dir">—</div></div><button id="dl-pick-dir" class="btn bs">Choose folder</button></div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="t">Download history</div><button id="dl-hist-clear" class="btn bs" style="height:36px">Clear all</button></div><div id="dl-history" class="mut" style="margin-top:8px">Nothing downloaded yet.</div></div><div class="card"><div id="dl-rows" class="mut">No downloads yet.</div></div></section></main><div id="upd-card" class="card" style="display:none;position:fixed;left:272px;bottom:24px;width:360px;z-index:150;box-shadow:0 16px 40px rgba(0,0,0,.55)">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div class="t" id="upd-title">Update available</div><span class="pill" style="background:#FFB01F;color:#1A0A02" id="upd-ver">v0.2.0</span></div>
 <div class="mut" id="upd-notes" style="margin-top:8px"></div>
@@ -251,20 +250,11 @@ body:not(.ready) .card,body:not(.ready) .chip,body:not(.ready) .ring{animation-p
 <div style="display:flex;gap:10px;margin-top:14px"><button id="upd-install" class="btn bp" style="flex:1;height:40px">Update Now</button><button id="upd-later" class="btn bs" style="height:40px">Later</button></div>
 </div><div id="toast" class="toast" role="status" aria-live="polite"></div>
 </div>
-<div id="splash" class="splash" style="position:fixed;inset:0;z-index:100;overflow:hidden;background:#0A0A0B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-family:'Space Grotesk',sans-serif;color:#F5EFE8">
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="sg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="220" y2="220"><stop offset="0" stop-color="#FF4A14"/><stop offset="1" stop-color="#FFB01F"/></linearGradient></defs></svg>
-<div class="glow" style="position:absolute;left:calc(50% - 260px);top:calc(50% - 300px);width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(255,106,31,.26),rgba(255,106,31,0) 65%)"></div>
-<div style="position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center">
-<svg class="ring1" viewBox="0 0 220 220" width="220" height="220" style="position:absolute" aria-hidden="true"><circle cx="110" cy="110" r="106" fill="none" stroke="url(#sg)" stroke-width="2" stroke-dasharray="60 30 6 30" stroke-linecap="round"/></svg>
-<svg class="ring2" viewBox="0 0 220 220" width="220" height="220" style="position:absolute;opacity:.5" aria-hidden="true"><circle cx="110" cy="110" r="92" fill="none" stroke="url(#sg)" stroke-width="1.5" stroke-dasharray="4 14"/></svg>
-<div class="logo" style="position:relative;overflow:hidden;width:150px;height:150px;border-radius:16px;background:#0A0A0B"><img src="./assets/logo.png" alt="NEXORA X logo" style="position:absolute;width:209%;left:-54.5%;top:-51.8%;mix-blend-mode:screen"></div>
-</div>
-<div class="word" style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:64px;line-height:1;margin-top:24px;padding-left:.14em">NEXORA <span style="color:#FF6A2B">X</span></div>
-<div class="tag" style="font-size:14px;letter-spacing:.42em;color:#A39A90;margin-top:12px;padding-left:.42em">GAMING PC SUITE</div>
-<div style="position:absolute;left:0;right:0;bottom:64px;display:flex;flex-direction:column;align-items:center;gap:14px">
-<div style="position:relative;width:100%;height:18px"><div class="sst a1">INITIALIZING CORE</div><div class="sst a2">LOADING YOUR LIBRARY</div><div class="sst a3">READY TO PLAY</div></div>
-<div style="width:320px;height:4px;border-radius:2px;background:#26262A;overflow:hidden"><div class="bar" style="width:100%;height:4px;border-radius:2px;background:linear-gradient(90deg,#FF4A14,#FFB01F)"></div></div>
-</div>
+<div id="splash" class="splash" style="position:fixed;inset:0;z-index:100;overflow:hidden;background:#0A0A0B;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Space Grotesk',sans-serif;color:#F5EFE8;cursor:pointer" title="Click to skip">
+<div class="bloom"></div>
+<img class="slogo" src="./assets/logo-transparent.png" alt="NEXORA X logo">
+<div class="sword" style="font-family:'Rajdhani',sans-serif;font-weight:700;font-size:64px;line-height:1;margin-top:20px;letter-spacing:.14em;padding-left:.14em">NEXORA <span style="color:#FF6A2B">X</span></div>
+<div class="stag" style="font-size:14px;letter-spacing:.42em;color:#A39A90;margin-top:12px;padding-left:.42em">GAME · OPTIMIZE · DOMINATE</div>
 </div>
 <script>
 (()=>{
@@ -282,7 +272,10 @@ const art=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return `line
 
 /* splash -> app */
 const splash=$('#splash');
-setTimeout(()=>{splash.classList.add('out');document.body.classList.add('ready');setTimeout(()=>splash.remove(),700)},reduce?800:4800);
+let splashDone=false;
+const splashOut=()=>{if(splashDone)return;splashDone=true;try{splash.classList.add('out');document.body.classList.add('ready');setTimeout(()=>splash.remove(),650)}catch(e){try{splash.remove()}catch(_){}}};
+splash.addEventListener('click',splashOut);
+setTimeout(splashOut,reduce?500:1750);
 
 /* router */
 function route(){const r=location.hash.replace('#/','')||'dashboard';const v=$(`.view[data-view="${r}"]`)?r:'dashboard';
@@ -391,14 +384,114 @@ window.dealFallback=img=>{const m=img.src.match(/steam\/apps\/(\d+)\//);
  if(m&&img.dataset.fb==='1'){img.dataset.fb='2';img.src='https://cdn.cloudflare.steamstatic.com/steam/apps/'+m[1]+'/capsule_616x353.jpg';return}
  img.remove()};
 function coverImg(g,land){
- const url=g.id?covers[g.id]:(g.cover||null);
+ const url=g.cover||(g.id?covers[g.id]:null);
  if(url){const hdr=g.id?.startsWith('steam:')?`https://cdn.cloudflare.steamstatic.com/steam/apps/${g.id.slice(6)}/header.jpg`:'';
   return `<div class="cover${land?' land':''}"><img src="${esc(url)}" alt="" loading="lazy" onerror="coverFallback(this,'${hdr}')"></div>`}
  return `<div class="cover${land?' land':''}" style="background:${art(g.name)}"></div>`}
-function gameCard(g,i){return `<div class="card gcard"><button class="rm-btn" data-remove="${i}" aria-label="Remove ${esc(g.name)}" title="Remove from library">×</button>${coverImg(g)}<div class="t">${esc(g.name)}</div><div class="mut">${fmtPlay(g)}</div>${g.exe?`<button class="btn bp" data-play="${i}" style="height:38px">Play</button>`:`<button class="btn bs" disabled style="height:38px">No exe — add from folder</button>`}</div>`}
+function gameCard(g,i){return `<div class="card gcard" data-card="${i}"><button class="rm-btn" data-remove="${i}" aria-label="Remove ${esc(g.name)}" title="Remove from library">×</button>${coverImg(g)}<div class="t">${esc(g.name)}</div><div class="mut">${fmtPlay(g)}<span data-size="${i}"></span></div>${g.exe?`<button class="btn bp" data-play="${i}" style="height:38px">Play</button>`:`<button class="btn bs" disabled style="height:38px">No exe — add from folder</button>`}</div>`}
+let libQuery='',libSort=load('nx_lib_sort','recent');
 function renderLibrary(){const box=$('#lib-grid');if(!box)return;
- box.innerHTML=games.length?games.map(gameCard).join('')
- :'<div class="card" style="grid-column:1/-1">No games yet. Click Add game and pick a game folder.</div>'}
+ let list=games.map((g,i)=>[g,i]);
+ if(libQuery)list=list.filter(([g])=>g.name.toLowerCase().includes(libQuery));
+ if(libSort==='name')list.sort((a,b)=>a[0].name.localeCompare(b[0].name));
+ else if(libSort==='playtime')list.sort((a,b)=>playSeconds(b[0])-playSeconds(a[0]));
+ else list.sort((a,b)=>b[1]-a[1]); /* recently added = newest first */
+ box.innerHTML=list.length?list.map(([g,i])=>gameCard(g,i)).join('')
+ :games.length?'<div class="card" style="grid-column:1/-1">No games match your search.</div>'
+ :'<div class="card" style="grid-column:1/-1">No games yet. Click Add game and pick a game folder.</div>';
+ paintSizes()}
+
+
+/* Known games outside Steam (v0.12.0): cover art by name/alias so
+   League of Legends, Valorant etc. don't show a blank gradient.
+   Steam-listed titles use the Steam CDN portrait; Riot/Epic/etc. use
+   the publisher's public art CDN. A dead URL falls back to gradient. */
+const steamArt=id=>'https://cdn.cloudflare.steamstatic.com/steam/apps/'+id+'/library_600x900_2x.jpg';
+const KNOWN_COVERS=[
+ [['league of legends','lol'],'https://ddragon.leagueoflegends.com/cdn/img/champion/loading/Yasuo_0.jpg'],
+ [['valorant'],'https://media.valorant-api.com/agents/eb93336a-449b-9c1b-0a54-a891f7921d69/fullportrait.png'],
+ [['fortnite'],'https://cdn1.epicgames.com/offer/fn/FNECO_43-00_November_Crew_Lineup_EGS_Launcher_Blade_1200x1600_1200x1600-0963b2525ce64ac4b3d6222b690bd9ce'],
+ [['minecraft'],'https://www.minecraft.net/content/dam/minecraftnet/games/minecraft/key-art/Homepage_Discover-our-games_MC-Vanilla-KeyArt_864x864.jpg'],
+ [['roblox'],'https://images.rbxcdn.com/5348266ea6c5e67b19d6a814cbbb70f6.jpg'],
+ [['genshin impact','genshin'],'https://static.wikia.nocookie.net/gensin-impact/images/7/7a/Kamisato_Ayaka_Portrait.png'],
+ [['call of duty warzone','warzone','call of duty'],'https://cdn.cloudflare.steamstatic.com/steam/apps/1962663/library_600x900_2x.jpg'],
+ [['overwatch 2','overwatch'],'https://cdn.cloudflare.steamstatic.com/steam/apps/2357570/library_600x900_2x.jpg'],
+ [['apex legends','apex'],steamArt(1172470)],
+ [['pubg battlegrounds','pubg','playerunknowns battlegrounds'],steamArt(578080)],
+ [['counter strike 2','counter-strike 2','cs2','csgo','counter strike global offensive'],steamArt(730)],
+ [['dota 2','dota'],steamArt(570)],
+ [['rocket league'],steamArt(252950)],
+ [['fall guys'],steamArt(1097150)],
+ [['among us'],steamArt(945360)],
+ [['terraria'],steamArt(105600)]];
+const normName=n=>String(n).toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+function knownCover(name){const n=normName(name);
+ for(const [aliases,url] of KNOWN_COVERS)if(aliases.includes(n))return url;
+ return null}
+/* Retroactive: existing library games without art (e.g. League of
+   Legends added before v0.12.0) get their known cover on load. */
+function applyKnownCovers(){let changed=false;
+ for(const g of games){if(!g.cover&&!(g.id&&covers[g.id])){const u=knownCover(g.name);
+  if(u){g.cover=u;changed=true}}}
+ if(changed)store('nx_games',games);
+ return changed}
+
+/* Game folder sizes on cards (v0.12.0), cached for a week. */
+let sizeCache=load('nx_sizes',{});
+const fmtSize=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':b>=1e6?Math.round(b/1e6)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+function paintSizes(){$$('[data-size]').forEach(el=>{const g=games[+el.dataset.size];
+ const c=g&&sizeCache[gameKey(g)];el.textContent=c&&c.bytes?' · '+fmtSize(c.bytes):''})}
+let sizesBusy=false;
+async function refreshSizes(){if(sizesBusy||!invoke)return;sizesBusy=true;
+ for(const g of games){if(!g.exe)continue;const k=gameKey(g),c=sizeCache[k];
+  if(c&&Date.now()-c.at<7*864e5)continue;
+  try{const bytes=await call('folder_size',{path:g.exe});
+   sizeCache[k]={bytes,at:Date.now()};store('nx_sizes',sizeCache);paintSizes()}catch{}}
+ sizesBusy=false}
+
+/* Library search + sort toolbar. */
+const libSearchEl=$('#lib-search'),libSortEl=$('#lib-sort');
+if(libSortEl){libSortEl.value=libSort;
+ libSortEl.onchange=()=>{libSort=libSortEl.value;store('nx_lib_sort',libSort);renderLibrary()}}
+if(libSearchEl)libSearchEl.oninput=()=>{libQuery=libSearchEl.value.trim().toLowerCase();renderLibrary()};
+
+/* Right-click game card menu: Play / Open folder / Change cover / Remove. */
+const ctx=document.createElement('div');ctx.className='ctx-menu';ctx.setAttribute('role','menu');
+document.body.appendChild(ctx);
+let ctxIdx=-1;
+function closeCtx(){ctx.style.display='none';ctxIdx=-1}
+document.addEventListener('contextmenu',e=>{
+ const card=e.target.closest('[data-card]');if(!card){closeCtx();return}
+ e.preventDefault();ctxIdx=+card.dataset.card;const g=games[ctxIdx];if(!g)return;
+ ctx.innerHTML=
+  `<button data-ctx="play" ${g.exe?'':'disabled'}>▶&nbsp; Play</button>`+
+  `<button data-ctx="folder" ${g.exe?'':'disabled'}>Open folder</button>`+
+  `<button data-ctx="cover">Change cover</button>`+
+  `<button data-ctx="remove" class="danger">Remove from library</button>`;
+ ctx.style.display='block';
+ const x=Math.min(e.clientX,innerWidth-210),y=Math.min(e.clientY,innerHeight-210);
+ ctx.style.left=x+'px';ctx.style.top=y+'px'});
+document.addEventListener('click',e=>{if(!e.target.closest('.ctx-menu'))closeCtx()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCtx()});
+addEventListener('scroll',closeCtx,true);
+ctx.addEventListener('click',e=>{
+ const b=e.target.closest('[data-ctx]');if(!b||ctxIdx<0)return;
+ const g=games[ctxIdx],i=ctxIdx,act=b.dataset.ctx;closeCtx();if(!g)return;
+ if(act==='play'&&g.exe){call('track_game',{id:gameKey(g),exe:g.exe}).catch(()=>{});
+  call('launch_exe',{path:g.exe}).catch(fail)}
+ else if(act==='folder'&&g.exe)call('open_folder',{path:g.exe}).catch(fail);
+ else if(act==='remove'){games.splice(i,1);if(g.id)delete covers[g.id];
+  store('nx_games',games);store('nx_covers',covers);
+  renderLibrary();renderContinue();toast(g.name+' removed from your library')}
+ else if(act==='cover'){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';
+  inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;
+   const rd=new FileReader();
+   rd.onload=()=>{g.cover=String(rd.result);store('nx_games',games);
+    renderLibrary();renderContinue();toast('Cover updated for '+g.name)};
+   rd.onerror=()=>toast('Could not read that image');
+   rd.readAsDataURL(f)};
+  inp.click()}});
 
 let flowIdx=0,flowTimer=null,flowGames=[];
 function flowShow(){const box=$('#continue-row');if(!box)return;
@@ -416,7 +509,7 @@ function renderContinue(){
  if(!flowGames.length){box.innerHTML='<div class="mut">Add a game to your library to see it here.</div>';clearInterval(flowTimer);return}
  if(flowIdx>=flowGames.length)flowIdx=0;
  box.innerHTML='<div class="flow">'+flowGames.map(g=>{const i=games.indexOf(g);
-  const url=g.id?covers[g.id]:(g.cover||null);
+  const url=g.cover||(g.id?covers[g.id]:null);
   const hdr=g.id?.startsWith('steam:')?`https://cdn.cloudflare.steamstatic.com/steam/apps/${g.id.slice(6)}/header.jpg`:'';
   const img=url?`<img src="${esc(url)}" alt="" loading="lazy" onerror="coverFallback(this,'${hdr}')">`:'';
   return `<div class="slide" data-play="${i}" style="background:${art(g.name)}">${img}<div class="cap"><b>${esc(g.name)}</b><small>${fmtPlay(g)} · click to play</small></div></div>`}).join('')
@@ -448,9 +541,9 @@ $('#lib-add').onclick=async()=>{
   else games.push({name:g.name,hours:0,id:g.id||undefined,exe:g.exe,cover:(!g.id&&g.cover)?g.cover:undefined});
   if(g.id&&g.cover)covers[g.id]=g.cover;
   store('nx_games',games);store('nx_covers',covers);
-  renderLibrary();renderContinue();await mergePlaytime();await resolveMissingCovers();
+  applyKnownCovers();renderLibrary();renderContinue();await mergePlaytime();await resolveMissingCovers();refreshSizes();
   toast(g.name+' added to your library')}catch(e){fail(e)}};
-renderLibrary();renderContinue();mergePlaytime();resolveMissingCovers();
+applyKnownCovers();renderLibrary();renderContinue();mergePlaytime();resolveMissingCovers();refreshSizes();
 setInterval(mergePlaytime,60000);
 
 /* optimizer */
@@ -608,19 +701,20 @@ const APPS=[
  ['Ubisoft Connect','Ubisoft.Connect','./assets/logos/ubisoft.svg',['Ubisoft Connect']],
  ['Discord','Discord.Discord','./assets/logos/discord.svg',['Discord']],
  ['Chrome','Google.Chrome','./assets/logos/chrome.svg',['Google Chrome']],
- ['Opera GX','Opera.OperaGX',null,['Opera GX'],'GX','#B30F36'],
- ['Brave','Brave.Brave',null,['Brave'],'BR','#C2410C'],
+ ['Opera GX','Opera.OperaGX','./assets/logos/operagx.svg',['Opera GX'],'GX','#B30F36'],
+ ['Brave','Brave.Brave','./assets/logos/brave.svg',['Brave'],'BR','#C2410C'],
  ['Spotify','Spotify.Spotify','./assets/logos/spotify.svg',['Spotify']],
  ['OBS Studio','OBSProject.OBSStudio','./assets/logos/obs.svg',['OBS Studio']],
  ['VLC','VideoLAN.VLC','./assets/logos/vlc.svg',['VLC media player','VLC']],
  ['7-Zip','7zip.7zip','./assets/logos/7zip.svg',['7-Zip']],
- ['WinRAR','RARLab.WinRAR',null,['WinRAR'],'WR','#7A3B12'],
- ['MSI Afterburner','Guru3D.Afterburner',null,['MSI Afterburner'],'AB','#232836'],
+ ['WinRAR','RARLab.WinRAR','./assets/logos/winrar.png',['WinRAR'],'WR','#7A3B12'],
+ ['MSI Afterburner','Guru3D.Afterburner','./assets/logos/msiafterburner.svg',['MSI Afterburner'],'AB','#232836'],
  ['HWiNFO','REALiX.HWiNFO','./assets/logos/hwinfo.svg',['HWiNFO']],
- ['Hard Disk Sentinel',null,null,['Hard Disk Sentinel'],'HD','#14532D'],
- ['CPU-Z','CPUID.CPU-Z',null,['CPU-Z'],'CZ','#1E3A5F'],
- ['GPU-Z','TechPowerUp.GPU-Z',null,['GPU-Z'],'GZ','#3B2F63'],
- ['NZXT CAM','NZXT.CAM',null,['NZXT CAM'],'NZ','#3F3F46']];
+ ['Hard Disk Sentinel','./assets/logos/hdsentinel.png',null,['Hard Disk Sentinel'],'HD','#14532D'],
+ ['CPU-Z','CPUID.CPU-Z','./assets/logos/cpuz.png',['CPU-Z'],'CZ','#1E3A5F'],
+ ['GPU-Z','TechPowerUp.GPU-Z','./assets/logos/gpuz.png',['GPU-Z'],'GZ','#3B2F63'],
+ ['NZXT CAM','NZXT.CAM','./assets/logos/nzxtcam.svg',['NZXT CAM'],'NZ','#3F3F46'],
+ ['Movies & TV','9WZDNCRFJ3P2','./assets/logos/movies-tv.png',['Movies & TV','Microsoft Movies & TV'],'MT','#0F4C81']];
 function appTile(logo,text,color){return logo?`<span class="logo-tile" style="width:40px;height:40px"><img src="${esc(logo)}" alt="" style="max-width:100%;max-height:100%;object-fit:contain"></span>`:`<span class="logo-tile" style="width:40px;height:40px;background:${color||'#232836'};color:#F5EFE8;font-weight:700">${esc(text||'?')}</span>`}
 $('#apps-grid').innerHTML=APPS.map(([n,id,logo,,tile,color],i)=>`<div class="card" style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;align-items:center;gap:12px">${appTile(logo,tile,color)}<span class="grow t" style="line-height:1.25">${esc(n)}</span><span class="pill" id="st-${i}" style="background:#1E1E21;flex:none">…</span></div><div style="display:flex;gap:10px"><button class="btn bp" data-ins="${i}" style="flex:1;height:38px">Download &amp; Install</button><button class="btn bs" data-un="${i}" style="flex:1;height:38px" ${id?'':'disabled title="Uninstall from Windows Settings"'}>Uninstall</button></div><div class="app-prog" id="app-prog-${i}"><div class="bar2"><i></i></div><span class="mut" data-app-pct>0 MB</span><button class="btn bs" data-app-cancel="${i}" style="height:34px">Cancel</button></div></div>`).join('');
 let appFolder=load('nx_app_folder','');
@@ -785,6 +879,30 @@ listen?.('dl-progress',ev=>{const p=ev.payload;if(!p)return;
  const eta=p.eta?' · '+Math.ceil(p.eta/60)+' min left':'';
  const waiting=total===0?'Connecting to peers…'+peers:fmt(got)+' / '+fmt(total)+' · '+mbps+' Mbps'+peers+eta;
  upd(id,total?got/total*100:0,waiting)});
+
+
+/* Save extension file: zip the user can keep + install manually. */
+$('#dl-chrome-save').onclick=async()=>{try{const path=await call('save_extension_file');
+ if(path)toast('Extension saved to '+path+' — unzip it, then Load unpacked in chrome://extensions')}
+ catch(e){fail(e)}};
+
+/* Settings page: start with Windows + minimize to tray. */
+async function loadSettings(){try{const st=await call('get_settings');
+  $('#set-autostart').checked=!!st.autostart;
+  $('#set-tray').checked=!!st.minimize_to_tray;
+  store('nx_tray',!!st.minimize_to_tray)}catch{}}
+$('#set-autostart').onchange=async e=>{try{
+  e.target.checked=await call('set_autostart',{enabled:e.target.checked});
+  toast(e.target.checked?'NEXORA X will start with Windows':'Start with Windows off')}
+ catch(x){fail(x);loadSettings()}};
+$('#set-tray').onchange=async e=>{try{
+  e.target.checked=await call('set_minimize_to_tray',{enabled:e.target.checked});
+  store('nx_tray',e.target.checked);
+  toast(e.target.checked?'Closing will minimize to the system tray':'Minimize to tray off')}
+ catch(x){fail(x);loadSettings()}};
+loadSettings();
+call('get_app_version').then(v=>{const el=$('#set-about');
+ if(el)el.textContent='NEXORA X v'+v+' — games, downloads and PC tools in one place.'}).catch(()=>{});
 
 /* self-updater: GitHub releases, changed files only */
 let updInfo=null,updBusy=false;

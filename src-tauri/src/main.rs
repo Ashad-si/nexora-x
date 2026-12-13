@@ -21,6 +21,7 @@ mod network;
 mod optimizer;
 mod playtime;
 mod recognize;
+mod settings;
 mod repair;
 mod speedtest;
 mod stats;
@@ -33,9 +34,58 @@ mod util;
 use downloader::{DownloadDir, HttpState};
 use playtime::PlaytimeState;
 use stats::Sampler;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tauri::Manager;
 use torrent::TorrentState;
+
+
+fn show_main(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+/// System tray icon: click shows the app; menu has Show / Quit.
+/// The icon is always present so minimize-to-tray can be turned on
+/// at any time; closing only hides when the setting is enabled.
+fn build_tray(app: &tauri::AppHandle) {
+    use tauri::menu::{MenuBuilder, MenuItemBuilder};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let show = MenuItemBuilder::with_id("show", "Show NEXORA X").build(app);
+    let quit = MenuItemBuilder::with_id("quit", "Quit").build(app);
+    let (Ok(show), Ok(quit)) = (show, quit) else {
+        return;
+    };
+    let Ok(menu) = MenuBuilder::new(app).items(&[&show, &quit]).build() else {
+        return;
+    };
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("NEXORA X")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    let _ = builder.build(app);
+}
 
 fn main() {
     // Chrome native messaging host mode (see browser.rs).
@@ -74,6 +124,29 @@ fn main() {
             app.manage(DownloadDir(Mutex::new(util::default_download_dir())));
             app.manage(HttpState(Mutex::new(std::collections::HashMap::new())));
             app.manage(browser::PendingLinks::default());
+            // Settings: minimize-to-tray choice persisted across runs.
+            let tray_state = settings::TrayState(std::sync::atomic::AtomicBool::new(
+                settings::load_minimize_to_tray(app.handle()),
+            ));
+            app.manage(tray_state);
+            build_tray(app.handle());
+            if let Some(win) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                win.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        let to_tray = handle
+                            .try_state::<settings::TrayState>()
+                            .map(|t| t.0.load(Ordering::Relaxed))
+                            .unwrap_or(false);
+                        if to_tray {
+                            api.prevent_close();
+                            if let Some(w) = handle.get_webview_window("main") {
+                                let _ = w.hide();
+                            }
+                        }
+                    }
+                });
+            }
             // Magnet links clicked in Chrome open in NEXORA X.
             browser::register_magnet_handler();
             // Cold start from a magnet click / extension link.
@@ -129,6 +202,8 @@ fn main() {
             recognize::pick_game_folder,
             recognize::recognize_game,
             library::launch_exe,
+            library::open_folder,
+            library::folder_size,
             covers::resolve_covers,
             playtime::get_playtime,
             playtime::track_game,
@@ -152,6 +227,11 @@ fn main() {
             // browser integration (magnet handler + Chrome extension)
             browser::take_pending_links,
             browser::install_chrome_extension,
+            browser::save_extension_file,
+            // settings
+            settings::get_settings,
+            settings::set_autostart,
+            settings::set_minimize_to_tray,
             // self-updater (GitHub releases, changed files only)
             updater::get_app_version,
             updater::check_for_updates,
