@@ -167,7 +167,7 @@ async fn http_download_inner(
     // No total timeout: big files take longer than any fixed limit.
     // Only the connection itself is time-boxed.
     let client = reqwest::Client::builder()
-        .user_agent("NEXORA-X/0.11.2 (https://github.com/Ashad-si/nexora-x)")
+        .user_agent("NEXORA-X/0.11.3 (https://github.com/Ashad-si/nexora-x)")
         .connect_timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())?;
