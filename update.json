@@ -1,12 +1,12 @@
 {
-  "version": "0.12.4",
-  "notes": "Soft boom click sound with Settings toggle, License in Settings, NEXORA SOFTWEARS branding, CPU temp real sources only.",
+  "version": "0.12.5",
+  "notes": "Soft boom on sidebar nav, license as small footer line with popup.",
   "files": [
     {
       "path": "${EXE}",
-      "sha256": "c97e8d54e0e90b929761c18ebdaecef0333adb7810fe13904ff2381cf387eeb5",
+      "sha256": "56873be23bab6ec5326a7dea4555e72a180349d201f8db6019afef0971354534",
       "size": 22709760,
-      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.4/NEXORA-X.exe"
+      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.5/NEXORA-X.exe"
     }
   ]
 }
