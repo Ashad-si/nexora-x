@@ -434,7 +434,9 @@ fn cpu_temp_c() -> Option<f32> {
             "Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature | Select-Object -ExpandProperty CurrentTemperature | ConvertTo-Json -Compress",
         )
         .ok()?;
-        parse_thermal_zone(&out)
+        // Exactly 30.0C is a fixed placeholder many boards report
+        // forever; showing it as a real CPU temp is worse than none.
+        parse_thermal_zone(&out).filter(|c| (*c - 30.0).abs() > 0.01)
     }
     #[cfg(not(windows))]
     {
@@ -455,8 +457,19 @@ fn hwinfo_cpu_temp_c() -> Option<f32> {
         use windows::Win32::System::Memory::{
             MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
         };
-        let name: Vec<u16> = "Global\\HWiNFO_SENSORS_SM2\0".encode_utf16().collect();
-        let mapping = OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(name.as_ptr())).ok()?;
+        // HWiNFO publishes under Global\ when elevated, plain name
+        // otherwise — try both.
+        let mut mapping = None;
+        for candidate in ["Global\\HWiNFO_SENSORS_SM2", "HWiNFO_SENSORS_SM2"] {
+            let name: Vec<u16> = format!("{candidate}\0").encode_utf16().collect();
+            if let Ok(m) =
+                OpenFileMappingW(FILE_MAP_READ.0, false, windows::core::PCWSTR(name.as_ptr()))
+            {
+                mapping = Some(m);
+                break;
+            }
+        }
+        let mapping = mapping?;
         let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
         if view.Value.is_null() {
             let _ = CloseHandle(mapping);

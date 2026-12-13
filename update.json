@@ -1,12 +1,12 @@
 {
-  "version": "0.12.2",
-  "notes": "Accurate CPU temperature (HWiNFO/LibreHardwareMonitor), live CPU GHz and GPU clock, Movies & TV opens Microsoft Store, no auto-rescan after junk clean.",
+  "version": "0.12.3",
+  "notes": "CPU temp: HWiNFO shared memory both names, fake 30C placeholder hidden.",
   "files": [
     {
       "path": "${EXE}",
-      "sha256": "adfa0b30610c0730a65d93b9dfc74ce61214da78102b95b8fad3d3c70f38e857",
-      "size": 22709760,
-      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.2/NEXORA-X.exe"
+      "sha256": "76e016101bd0607ae184ccfef980f376fdfdee34e815751a706471c4ecd063b2",
+      "size": 22711296,
+      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.3/NEXORA-X.exe"
     }
   ]
 }
