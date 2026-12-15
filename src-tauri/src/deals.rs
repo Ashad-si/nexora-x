@@ -5,8 +5,8 @@
 //! - Steam: the store search endpoint with `maxprice=free`, top 50 by
 //!   reviews; titles/appids are parsed out of its `results_html`.
 //! - GOG: the embed catalogue filtered to free products.
-//! Discounts: CheapShark across every store it reports as active
-//! (Steam, GOG, Epic, GamersGate, GreenManGaming, Fanatical and more).
+//! Discounts: CheapShark, one request each for Steam, GOG and Epic,
+//! paid discounts only (no $0 freebies).
 //! CheapShark rejects requests without a descriptive User-Agent, which is
 //! why the Discounts tab used to come back empty — every request here
 //! carries one.
@@ -279,56 +279,48 @@ pub async fn fetch_free_games() -> Vec<FreeGame> {
 }
 
 // ---------------------------------------------------------------------------
-// discounts (CheapShark, all stores it reports as active — verified
-// 2026-12-11: 1,2,3,7,13,15,21,23,25,27,30,32,35).
-// G2G is NOT here: it has no public buyer API and its listings are
-// JS-rendered behind bot protection, so CheapShark's authorised retailers
-// are the source. The command returns Err (not an empty list) when the
-// fetch fails, so the UI can show the reason instead of "Nothing right
-// now" — a silent empty list is what hid the v0.3.x Discounts failure.
+// discounts: real paid discounts from Steam, GOG and Epic via CheapShark
+// (one request per store so every store is represented, merged and
+// de-duplicated). lowerPrice=1 + sortBy=Deal Rating is essential:
+// sortBy=Savings alone fills the whole page with $0.00 / -100% Epic
+// freebies, which belong in the Free tab, not Discounts (reported
+// 2026-12-15). G2G has no public buyer API and its listings are
+// JS-rendered behind bot protection, so it cannot be a live source;
+// CheapShark's authorised retailers are.
+// The command returns Err (not an empty list) when every fetch fails,
+// so the UI can show the reason instead of "Nothing right now".
 // ---------------------------------------------------------------------------
-#[tauri::command]
-pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
-    let j = fetch_json(
-        "https://www.cheapshark.com/api/1.0/deals?storeID=1,2,3,7,13,15,21,23,25,27,30,32,35&upperPrice=30&pageSize=24&sortBy=Savings",
-    )
-    .await
-    .map_err(|e| format!("could not load discounts: {e}"))?;
-    let Some(arr) = j.as_array() else {
-        return Err("discounts feed returned an unexpected response".into());
-    };
+fn parse_deals(j: &Value) -> Vec<Deal> {
     let store = |id: i64| match id {
         1 => "Steam",
-        2 => "GamersGate",
-        3 => "GreenManGaming",
         7 => "GOG",
-        13 => "Ubisoft",
-        15 => "Fanatical",
-        21 => "WinGameStore",
-        23 => "GameBillet",
         25 => "Epic",
-        27 => "Gamesplanet",
-        30 => "IndieGala",
-        32 => "AllYouPlay",
-        35 => "DreamGame",
         _ => "Store",
     };
-    Ok(arr.iter()
+    let Some(arr) = j.as_array() else { return Vec::new() };
+    arr.iter()
         .filter_map(|d| {
             let title = d.get("title")?.as_str()?.to_string();
-            // CheapShark sends storeID as a string ("25"), not a number —
-            // as_i64() alone filtered out every deal (empty Discounts tab).
+            // CheapShark sends storeID as a string ("25"), not a number.
             let store_id = d
                 .get("storeID")
                 .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|t| t.parse().ok())))?;
             let sale = d.get("salePrice")?.as_str()?.to_string();
             let normal = d.get("normalPrice")?.as_str()?.to_string();
+            // Discounts means paid games on sale: drop $0 / -100% freebies.
+            let sale_f: f64 = sale.parse().ok()?;
+            if sale_f <= 0.0 {
+                return None;
+            }
             let savings = d
                 .get("savings")
                 .and_then(|s| s.as_str())
                 .and_then(|s| s.parse::<f64>().ok())
                 .map(|f| f.round() as i64)
                 .unwrap_or(0);
+            if savings <= 0 || savings >= 100 {
+                return None;
+            }
             let deal_id = d.get("dealID")?.as_str()?;
             let thumb = d.get("thumb").and_then(|t| t.as_str()).unwrap_or("");
             // CheapShark thumbs are small Steam capsules; upgrade Steam ones
@@ -343,7 +335,7 @@ pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
                     Some(a) => Some(format!(
                         "https://cdn.cloudflare.steamstatic.com/steam/apps/{a}/library_600x900_2x.jpg"
                     )),
-                    None if !thumb.is_empty() => Some(thumb.to_string()),
+                    None if !thumb.is_empty() => Some(decode_entities(thumb)),
                     None => None,
                 }
             };
@@ -357,7 +349,45 @@ pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
                 savings,
             })
         })
-        .collect())
+        .collect()
+}
+
+#[tauri::command]
+pub async fn fetch_deals() -> Result<Vec<Deal>, String> {
+    // Steam=1, GOG=7, Epic=25 on CheapShark.
+    let url = |id: i64| {
+        format!(
+            "https://www.cheapshark.com/api/1.0/deals?storeID={id}&upperPrice=30&lowerPrice=1&pageSize=12&sortBy=Deal%20Rating&onSale=1"
+        )
+    };
+    let (u1, u7, u25) = (url(1), url(7), url(25));
+    let (steam, gog, epic) =
+        futures_util::join!(fetch_json(&u1), fetch_json(&u7), fetch_json(&u25));
+    let mut deals: Vec<Deal> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    for r in [steam, gog, epic] {
+        match r {
+            Ok(j) => deals.extend(parse_deals(&j)),
+            Err(e) => errors.push(e),
+        }
+    }
+    if deals.is_empty() {
+        return Err(format!(
+            "could not load discounts: {}",
+            errors.first().cloned().unwrap_or_else(|| "no deals returned".into())
+        ));
+    }
+    // Cheapest copy of each title wins; biggest saving first.
+    deals.sort_by(|a, b| {
+        let pa: f64 = a.sale_price.parse().unwrap_or(f64::MAX);
+        let pb: f64 = b.sale_price.parse().unwrap_or(f64::MAX);
+        pa.partial_cmp(&pb).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut seen = std::collections::HashSet::new();
+    deals.retain(|d| seen.insert(d.title.to_lowercase()));
+    deals.sort_by(|a, b| b.savings.cmp(&a.savings));
+    deals.truncate(24);
+    Ok(deals)
 }
 
 #[cfg(test)]

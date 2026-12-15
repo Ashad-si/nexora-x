@@ -1,12 +1,12 @@
 {
-  "version": "0.12.5",
-  "notes": "Soft boom on sidebar nav, license as small footer line with popup.",
+  "version": "0.13.0",
+  "notes": "New Top Nav Studio layout (landscape): top navigation, Continue Playing hero with Play now, live stats. Cover art fixed (full cover, blurred fill). Discounts now real paid deals from Steam, GOG and Epic. Same Soft boom sound, Glow bloom opening and features.",
   "files": [
     {
       "path": "${EXE}",
-      "sha256": "56873be23bab6ec5326a7dea4555e72a180349d201f8db6019afef0971354534",
-      "size": 22709760,
-      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.12.5/NEXORA-X.exe"
+      "sha256": "2c561484bf0b83fedd72a7af22ed49978f6551f9070e123a4cf31755c0d05176",
+      "size": 22733824,
+      "url": "https://github.com/Ashad-si/nexora-x/releases/download/v0.13.0/NEXORA-X.exe"
     }
   ]
 }
